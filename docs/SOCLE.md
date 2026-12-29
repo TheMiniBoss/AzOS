@@ -17,7 +17,7 @@ bloquants sont ajoutés à Veka.
 | Son | volume, muet, changements en direct | `IAudioEndpointVolume` |
 | Réseau et batterie | connecté ou non, niveau, en charge | `INetworkListManager`, `GetSystemPowerStatus` |
 | Raccourcis | des raccourcis qui marchent partout | `RegisterHotKey` |
-| Secours | un programme séparé qui rend le bureau de Windows si AzOS plante ou se bloque | surveillance du processus |
+| Secours | un programme séparé qui lance AzOS, le surveille, et rend le bureau de Windows s'il ne démarre pas, plante ou se bloque | surveillance du processus |
 
 ## Ce qu'il ne fait pas
 
@@ -27,6 +27,26 @@ bloquants sont ajoutés à Veka.
 - Pas encore les boutons de fenêtre d'AzOS dans les autres applications (Chrome et Discord compris). C'est prévu
   ensuite, en option expérimentale : `azos-windows` donnera déjà la position et l'état de chaque fenêtre.
 - Pas encore la touche Windows seule, les icônes de notification, ni les aperçus de fenêtres.
+
+## Prévu ensuite : ouvrir AzOS avant le bureau Windows
+
+À l'ouverture de session, AzOS doit s'afficher en premier, sans que le bureau Windows apparaisse. C'est une option des
+réglages, éteinte par défaut, qui arrive une fois la version 1 stable. Rien n'est écrit dans Windows pendant le socle.
+
+1. L'option enregistre `azos-secours` comme interface de la session, pour cet utilisateur seulement :
+   `HKCU\Software\Microsoft\Windows NT\CurrentVersion\Winlogon`, valeur `Shell`. L'ancienne valeur est gardée.
+2. `azos-secours` lance AzOS et attend son signal « prêt ».
+3. Une fois AzOS affiché, Explorer démarre caché, puis viennent les applications de démarrage.
+4. Sans signal « prêt », ou après des plantages répétés, `azos-secours` remet l'ancienne valeur et ouvre le bureau Windows.
+5. Éteindre l'option ou désinstaller AzOS remet aussi l'ancienne valeur.
+
+Dernier recours, si l'écran reste noir : Ctrl+Alt+Suppr, Gestionnaire des tâches, exécuter `explorer.exe`.
+
+À vérifier sur un vrai PC, d'abord avec un compte Windows de test : l'édition Famille (la règle officielle de Microsoft
+pour changer d'interface ne cite que Pro, Enterprise, Education et IoT), l'absence de flash du bureau Windows quand
+Explorer démarre caché, et le lancement des applications de démarrage une seule fois.
+
+Conséquence pour le socle : `azos-secours` est conçu dès l'étape 4 pour lancer AzOS, pas seulement pour le surveiller.
 
 ## Approches
 
