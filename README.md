@@ -12,6 +12,7 @@ note dans [`VEKA_MANQUES.md`](VEKA_MANQUES.md).
 
 ## Essayer le socle
 
-`azos-sonde` montre dans un terminal ce que le socle voit de Windows, sans rien modifier : `azos-sonde aide`.
+`azos-sonde` montre dans un terminal ce que le socle voit de Windows, sans rien modifier : `azos-sonde fenetres`,
+`azos-sonde suivre` pour voir les changements en direct, `azos-sonde aide` pour le reste.
 Le programme est joint à chaque passage de la CI (GitHub, onglet **Actions**, artefact `azos-sonde`). Pour le construire :
 `cargo run -p azos-sonde -- systeme`.

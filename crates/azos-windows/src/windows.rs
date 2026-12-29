@@ -1,0 +1,477 @@
+//! The open windows: read them, follow them, act on them.
+
+use std::cell::{Cell, RefCell};
+use std::ffi::c_void;
+use std::sync::mpsc;
+use std::thread::JoinHandle;
+
+use azos_core::windows::{Snapshot, Window, WindowChange, WindowId, WindowList, WindowTraits};
+use windows::Win32::Foundation::{CloseHandle, E_ABORT, HWND, LPARAM, PROPERTYKEY, WPARAM};
+use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+use windows::Win32::System::Threading::{
+    GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
+};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
+    EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
+    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor,
+    GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowThreadProcessId,
+    InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE,
+    PeekMessageW, PostMessageW, PostThreadMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer,
+    ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_QUIT, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
+};
+use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
+
+/// `PKEY_AppUserModel_ID`.
+const APP_ID: PROPERTYKEY = PROPERTYKEY {
+    fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+    pid: 5,
+};
+
+/// Changes come in bursts (an app opening sends dozens of events): they are read together after this time.
+const SETTLE_MS: u32 = 40;
+
+fn hwnd(id: WindowId) -> HWND {
+    HWND(id.0 as *mut c_void)
+}
+
+fn id(hwnd: HWND) -> WindowId {
+    WindowId(hwnd.0 as isize)
+}
+
+/// COM on this thread, for the time it lives. The identity of an app is read through it.
+struct Com(bool);
+
+impl Com {
+    fn new() -> Self {
+        // SAFETY: undone in `drop`, on the same thread (`Com` stays in one function).
+        Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
+    }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if self.0 {
+            // SAFETY: the matching `CoInitializeEx` succeeded on this thread.
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+/// The windows a dock shows, the front one first.
+pub fn snapshot() -> Result<Snapshot> {
+    let _com = Com::new();
+    read()
+}
+
+fn read() -> Result<Snapshot> {
+    unsafe extern "system" fn collect(hwnd: HWND, list: LPARAM) -> BOOL {
+        // SAFETY: `list` is the vector given to `EnumWindows` below, which outlives the call.
+        unsafe { &mut *(list.0 as *mut Vec<HWND>) }.push(hwnd);
+        true.into()
+    }
+    let mut all: Vec<HWND> = Vec::new();
+    // SAFETY: `collect` only uses the vector during the call.
+    unsafe { EnumWindows(Some(collect), LPARAM(&raw mut all as isize)) }?;
+    let windows: Vec<Window> = all
+        .into_iter()
+        .filter(|&h| traits(h).in_dock())
+        .filter_map(describe)
+        .collect();
+    // A dialog in front counts for the window it belongs to.
+    // SAFETY: both accept any window, even a closed one.
+    let active = id(unsafe { GetAncestor(GetForegroundWindow(), GA_ROOTOWNER) });
+    // SAFETY: no argument.
+    let front = id(unsafe { GetForegroundWindow() });
+    let active = [front, active]
+        .into_iter()
+        .find(|id| windows.iter().any(|w| w.id == *id));
+    Ok(Snapshot { windows, active })
+}
+
+fn traits(hwnd: HWND) -> WindowTraits {
+    // SAFETY: these functions accept any window, even one that has just closed (they answer 0), and
+    // `cloaked` is a local of the size given.
+    unsafe {
+        let ex_style = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            (&raw mut cloaked).cast(),
+            size_of::<u32>() as u32,
+        );
+        WindowTraits {
+            visible: IsWindowVisible(hwnd).as_bool(),
+            cloaked: cloaked != 0,
+            owned: GetWindow(hwnd, GW_OWNER).is_ok_and(|owner| !owner.is_invalid()),
+            tool: ex_style & WS_EX_TOOLWINDOW.0 != 0,
+            no_activate: ex_style & WS_EX_NOACTIVATE.0 != 0,
+            app_window: ex_style & WS_EX_APPWINDOW.0 != 0,
+        }
+    }
+}
+
+/// `None`: the window has just closed, or has no title (the taskbar shows none of those either).
+fn describe(hwnd: HWND) -> Option<Window> {
+    let title = title(hwnd);
+    let mut process = 0;
+    // SAFETY: accepts any window; `process` is a local.
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut process)) };
+    if title.is_empty() || process == 0 {
+        return None;
+    }
+    Some(Window {
+        id: id(hwnd),
+        title,
+        process,
+        program: program(process),
+        app_id: app_id(hwnd),
+        // SAFETY: accepts any window.
+        minimized: unsafe { IsIconic(hwnd) }.as_bool(),
+    })
+}
+
+fn title(hwnd: HWND) -> String {
+    // Far more than a dock can show.
+    let mut text = [0u16; 512];
+    // Not `GetWindowTextW`: for a window of AzOS itself, that one waits for the thread of the window, which
+    // may be waiting for ours.
+    // SAFETY: accepts any window; the text is cut to the buffer.
+    let copied = unsafe { InternalGetWindowText(hwnd, &mut text) }.max(0) as usize;
+    String::from_utf16_lossy(&text[..copied])
+}
+
+fn program(process: u32) -> Option<String> {
+    let mut path = vec![0u16; 32768];
+    let mut length = path.len() as u32;
+    // SAFETY: the handle is closed here, and `length` is the size of `path`.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let result =
+            QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, PWSTR(path.as_mut_ptr()), &mut length);
+        let _ = CloseHandle(handle);
+        result.ok()?;
+    }
+    Some(String::from_utf16_lossy(&path[..length as usize]))
+}
+
+fn app_id(hwnd: HWND) -> Option<String> {
+    // SAFETY: accepts any window; COM is started on this thread by the callers of `read`.
+    let value = unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(hwnd).ok()?;
+        store.GetValue(&APP_ID).ok()?
+    };
+    if value.is_empty() {
+        return None;
+    }
+    Some(value.to_string()).filter(|id| !id.is_empty())
+}
+
+/// Brings a window in front, out of the dock if it was minimized. Windows refuses when AzOS itself is
+/// not the app in use.
+pub fn activate(window: WindowId) -> Result<()> {
+    let hwnd = existing(window)?;
+    // SAFETY: accept any window.
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            ShowWindowAsync(hwnd, SW_RESTORE).ok()?;
+        }
+        // It does not set an error code when it refuses.
+        SetForegroundWindow(hwnd)
+            .as_bool()
+            .then_some(())
+            .ok_or_else(|| Error::new(E_ABORT, "Windows refused to bring the window in front"))
+    }
+}
+
+pub fn minimize(window: WindowId) -> Result<()> {
+    let hwnd = existing(window)?;
+    // SAFETY: accepts any window.
+    unsafe { ShowWindowAsync(hwnd, SW_MINIMIZE) }.ok()
+}
+
+/// Asks a window to close, as its close button: the app may ask to save first, or refuse.
+pub fn close(window: WindowId) -> Result<()> {
+    let hwnd = existing(window)?;
+    // SAFETY: the message carries no pointer.
+    unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }
+}
+
+fn existing(window: WindowId) -> Result<HWND> {
+    /// `ERROR_INVALID_WINDOW_HANDLE`.
+    const NO_WINDOW: HRESULT = HRESULT::from_win32(1400);
+    let hwnd = hwnd(window);
+    // SAFETY: accepts any value.
+    if unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+        Ok(hwnd)
+    } else {
+        Err(NO_WINDOW.into())
+    }
+}
+
+/// Follows the windows from a thread of its own, until it is dropped.
+pub struct Watcher {
+    thread: u32,
+    join: Option<JoinHandle<()>>,
+}
+
+/// What the thread of a [`Watcher`] keeps.
+struct Watch {
+    list: WindowList,
+    send: Box<dyn FnMut(WindowChange)>,
+}
+
+thread_local! {
+    static WATCH: RefCell<Option<Watch>> = const { RefCell::new(None) };
+    /// The timer that waits for a burst to end; 0: none.
+    static TIMER: Cell<usize> = const { Cell::new(0) };
+}
+
+impl Watcher {
+    /// `on_change` is called on the thread of the watcher: first with the windows already open, then at
+    /// each change.
+    pub fn new(on_change: impl FnMut(WindowChange) + Send + 'static) -> Result<Watcher> {
+        let (ready, started) = mpsc::channel();
+        let join = std::thread::Builder::new()
+            .name("AzOS windows".into())
+            .spawn(move || follow(Box::new(on_change), &ready))
+            .map_err(|e| Error::new(E_ABORT, e.to_string()))?;
+        match started.recv() {
+            Ok(Ok(thread)) => Ok(Watcher {
+                thread,
+                join: Some(join),
+            }),
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err(Error::new(E_ABORT, "the thread of the windows stopped")),
+        }
+    }
+}
+
+impl Drop for Watcher {
+    fn drop(&mut self) {
+        // SAFETY: the thread had its message queue before `new` returned.
+        let told = unsafe { PostThreadMessageW(self.thread, WM_QUIT, WPARAM(0), LPARAM(0)) }.is_ok();
+        if let Some(join) = self.join.take()
+            && told
+        {
+            let _ = join.join();
+        }
+    }
+}
+
+/// The hooks, removed when dropped.
+struct Hooks(Vec<HWINEVENTHOOK>);
+
+impl Hooks {
+    fn new() -> Result<Hooks> {
+        let mut hooks = Hooks(Vec::new());
+        // Narrow ranges: Windows sends some of the events in between all the time (moves, the caret…).
+        for (first, last) in [
+            (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+            (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
+            (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
+            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+        ] {
+            // SAFETY: out of context, the callback runs on this thread: nothing enters the other apps.
+            let hook =
+                unsafe { SetWinEventHook(first, last, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT) };
+            if hook.is_invalid() {
+                return Err(Error::from_thread());
+            }
+            hooks.0.push(hook);
+        }
+        Ok(hooks)
+    }
+}
+
+impl Drop for Hooks {
+    fn drop(&mut self) {
+        for hook in self.0.drain(..) {
+            // SAFETY: made by this thread, removed once.
+            let _ = unsafe { UnhookWinEvent(hook) };
+        }
+    }
+}
+
+fn follow(send: Box<dyn FnMut(WindowChange)>, ready: &mpsc::Sender<Result<u32>>) {
+    let _com = Com::new();
+    let mut message = MSG::default();
+    // SAFETY: only makes the message queue of this thread, so that `WM_QUIT` can reach it.
+    let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
+    let _hooks = match Hooks::new() {
+        Ok(hooks) => hooks,
+        Err(e) => {
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+    WATCH.set(Some(Watch {
+        list: WindowList::default(),
+        send,
+    }));
+    // SAFETY: no argument.
+    let _ = ready.send(Ok(unsafe { GetCurrentThreadId() }));
+    // After the hooks: a window that opens in between is seen by one or the other.
+    refresh();
+    // SAFETY: an ordinary message loop on local data. 0 is `WM_QUIT`, -1 an error.
+    unsafe {
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            if message.message == WM_TIMER && message.wParam.0 == TIMER.get() {
+                let _ = KillTimer(None, TIMER.replace(0));
+                refresh();
+            } else {
+                DispatchMessageW(&message);
+            }
+        }
+    }
+    WATCH.set(None);
+}
+
+unsafe extern "system" fn on_event(
+    _: HWINEVENTHOOK,
+    _: u32,
+    _: HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    _: u32,
+) {
+    // The controls inside the windows send the same events.
+    if object != OBJID_WINDOW.0 || child != CHILDID_SELF as i32 {
+        return;
+    }
+    // Not restarted by the events that follow, or an app that never rests would hide the others.
+    if TIMER.get() == 0 {
+        // SAFETY: a timer of this thread, without a callback: it comes as `WM_TIMER`.
+        TIMER.set(unsafe { SetTimer(None, 0, SETTLE_MS, None) });
+    }
+}
+
+fn refresh() {
+    let Ok(now) = read() else { return };
+    WATCH.with_borrow_mut(|watch| {
+        if let Some(watch) = watch {
+            for change in watch.list.update(now) {
+                (watch.send)(change);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::{Duration, Instant};
+
+    use windows::Win32::Foundation::LRESULT;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowTextW, TranslateMessage,
+        WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
+    use windows::core::{HSTRING, w};
+
+    use super::*;
+
+    /// Runs the messages of the test's own window until `wanted` comes.
+    fn wait(changes: &Receiver<WindowChange>, wanted: impl Fn(&WindowChange) -> bool) -> WindowChange {
+        let end = Instant::now() + Duration::from_secs(10);
+        let mut seen = Vec::new();
+        while Instant::now() < end {
+            let mut message = MSG::default();
+            // SAFETY: an ordinary message loop on local data.
+            unsafe {
+                use windows::Win32::UI::WindowsAndMessaging::PM_REMOVE;
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&message);
+                    DispatchMessageW(&message);
+                }
+            }
+            if let Ok(change) = changes.recv_timeout(Duration::from_millis(20)) {
+                if wanted(&change) {
+                    return change;
+                }
+                seen.push(change);
+            }
+        }
+        panic!("the change did not come; seen: {seen:#?}");
+    }
+
+    #[test]
+    fn follows_a_window_from_opening_to_closing() {
+        let (send, changes) = channel();
+        let watcher = Watcher::new(move |change| {
+            let _ = send.send(change);
+        })
+        .expect("the watcher starts");
+        let name = format!("AzOS test {}", std::process::id());
+        // An app window, and not a control of Windows such as STATIC: controls keep their text their own way.
+        unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            // SAFETY: the arguments Windows gave.
+            unsafe { DefWindowProcW(h, m, w, l) }
+        }
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(procedure),
+            lpszClassName: w!("AzOSTest"),
+            ..Default::default()
+        };
+        // SAFETY: the class and its procedure live as long as the program; the window is destroyed below.
+        let window = unsafe {
+            RegisterClassW(&class);
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("AzOSTest"),
+                &HSTRING::from(&name),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                50,
+                50,
+                300,
+                200,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("the window opens");
+
+        let opened = wait(
+            &changes,
+            |c| matches!(c, WindowChange::Opened(w) if w.title == name),
+        );
+        let WindowChange::Opened(opened) = opened else {
+            unreachable!()
+        };
+        assert_eq!(opened.id, id(window));
+        assert_eq!(opened.process, std::process::id());
+        let program = opened.program.expect("a program has a path").to_lowercase();
+        let own = std::env::current_exe().unwrap().to_string_lossy().to_lowercase();
+        assert_eq!(program, own);
+        assert!(snapshot().unwrap().windows.iter().any(|w| w.id == opened.id));
+
+        // SAFETY: the window above.
+        unsafe { SetWindowTextW(window, w!("AzOS renamed")) }.unwrap();
+        wait(
+            &changes,
+            |c| matches!(c, WindowChange::Changed(w) if w.title == "AzOS renamed"),
+        );
+
+        minimize(opened.id).unwrap();
+        wait(
+            &changes,
+            |c| matches!(c, WindowChange::Changed(w) if w.id == opened.id && w.minimized),
+        );
+
+        // SAFETY: the window above, destroyed once.
+        unsafe { DestroyWindow(window) }.unwrap();
+        wait(&changes, |c| *c == WindowChange::Closed(opened.id));
+        assert!(close(opened.id).is_err());
+        drop(watcher);
+    }
+}
