@@ -19,8 +19,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
     EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor,
-    GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowTextLengthW, GetWindowTextW,
-    GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE,
+    GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowThreadProcessId,
+    InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE,
     PeekMessageW, PostMessageW, PostThreadMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer,
     ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_QUIT, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
     WS_EX_TOOLWINDOW,
@@ -138,13 +138,13 @@ fn describe(hwnd: HWND) -> Option<Window> {
 }
 
 fn title(hwnd: HWND) -> String {
-    // SAFETY: both accept any window; the text is cut to the buffer.
-    unsafe {
-        let length = GetWindowTextLengthW(hwnd).max(0) as usize;
-        let mut text = vec![0u16; length + 1];
-        let copied = GetWindowTextW(hwnd, &mut text).max(0) as usize;
-        String::from_utf16_lossy(&text[..copied])
-    }
+    // Far more than a dock can show.
+    let mut text = [0u16; 512];
+    // Not `GetWindowTextW`: for a window of AzOS itself, that one waits for the thread of the window, which
+    // may be waiting for ours.
+    // SAFETY: accepts any window; the text is cut to the buffer.
+    let copied = unsafe { InternalGetWindowText(hwnd, &mut text) }.max(0) as usize;
+    String::from_utf16_lossy(&text[..copied])
 }
 
 fn program(process: u32) -> Option<String> {
@@ -370,9 +370,10 @@ mod tests {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::{Duration, Instant};
 
+    use windows::Win32::Foundation::LRESULT;
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, SetWindowTextW, TranslateMessage, WINDOW_EX_STYLE,
-        WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowTextW, TranslateMessage,
+        WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
     use windows::core::{HSTRING, w};
 
@@ -410,11 +411,22 @@ mod tests {
         })
         .expect("the watcher starts");
         let name = format!("AzOS test {}", std::process::id());
-        // SAFETY: a window of the predefined class STATIC, destroyed below.
+        // An app window, and not a control of Windows such as STATIC: controls keep their text their own way.
+        unsafe extern "system" fn procedure(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+            // SAFETY: the arguments Windows gave.
+            unsafe { DefWindowProcW(h, m, w, l) }
+        }
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(procedure),
+            lpszClassName: w!("AzOSTest"),
+            ..Default::default()
+        };
+        // SAFETY: the class and its procedure live as long as the program; the window is destroyed below.
         let window = unsafe {
+            RegisterClassW(&class);
             CreateWindowExW(
                 WINDOW_EX_STYLE(0),
-                w!("STATIC"),
+                w!("AzOSTest"),
                 &HSTRING::from(&name),
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
                 50,
