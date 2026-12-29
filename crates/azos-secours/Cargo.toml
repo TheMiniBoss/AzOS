@@ -1,0 +1,17 @@
+[package]
+name = "azos-secours"
+description = "Starts AzOS, watches it, and gives the desktop of Windows back when it fails"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+azos-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+azos-windows.workspace = true

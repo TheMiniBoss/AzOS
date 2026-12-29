@@ -3,5 +3,7 @@
 
 pub mod apps;
 mod com;
+pub mod desktop;
+pub mod rescue;
 pub mod system;
 pub mod windows;
