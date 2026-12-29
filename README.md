@@ -3,9 +3,15 @@
 Un bureau pour Windows 11, dessiné avec [Veka](https://github.com/TheMiniBoss/Veka). Windows garde le noyau, les
 pilotes et les applications ; AzOS remplace ce qu'on voit.
 
-État : étude terminée, pas encore de code. Le plan du socle est dans [`docs/SOCLE.md`](docs/SOCLE.md).
+État : le socle est en construction. Son plan est dans [`docs/SOCLE.md`](docs/SOCLE.md).
 
 ## Règle
 
 Veka s'utilise tel quel. On ne le modifie pas d'ici, on ne le copie pas et on ne contourne pas ses manques : on les
 note dans [`VEKA_MANQUES.md`](VEKA_MANQUES.md).
+
+## Essayer le socle
+
+`azos-sonde` montre dans un terminal ce que le socle voit de Windows, sans rien modifier : `azos-sonde aide`.
+Le programme est joint à chaque passage de la CI (GitHub, onglet **Actions**, artefact `azos-sonde`). Pour le construire :
+`cargo run -p azos-sonde -- systeme`.

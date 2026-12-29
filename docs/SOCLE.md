@@ -1,6 +1,6 @@
 # Le socle Windows d'AzOS
 
-Statut : **proposé**, à valider avant d'écrire du code.
+Statut : validé le 29 décembre 2026, en construction.
 
 ## But
 
