@@ -32,7 +32,7 @@ fn ends(how: &str) -> Vec<(End, Next)> {
     };
     let mut ends = Vec::new();
     let started = Instant::now();
-    let last = azos_secours::keep_running(&patient(), &[how.into()], limits, |end, next| {
+    let last = azos_rescue::keep_running(&patient(), &[how.into()], limits, |end, next| {
         ends.push((end, next))
     });
     assert_eq!(ends.last().map(|e| e.0), Some(last));
@@ -53,29 +53,29 @@ fn three_times(end: End) -> Vec<(End, Next)> {
 
 #[test]
 fn a_normal_exit_is_not_started_again() {
-    assert_eq!(ends("quitte"), [(End::Quit, Next::Restore)]);
+    assert_eq!(ends("quit"), [(End::Quit, Next::Restore)]);
 }
 
 #[test]
 fn a_crash_is_started_again_then_given_up() {
-    assert_eq!(ends("plante"), three_times(End::Crashed(3)));
+    assert_eq!(ends("crash"), three_times(End::Crashed(3)));
 }
 
 #[test]
 fn a_frozen_program_is_stopped() {
-    assert_eq!(ends("bloque"), three_times(End::Frozen));
+    assert_eq!(ends("freeze"), three_times(End::Frozen));
 }
 
 #[test]
 fn a_program_that_never_shows_is_stopped() {
-    assert_eq!(ends("muet"), three_times(End::NeverReady));
+    assert_eq!(ends("silent"), three_times(End::NeverReady));
 }
 
 #[test]
 fn a_missing_program_gives_the_desktop_back_at_once() {
     let mut ends = Vec::new();
     let missing = PathBuf::from(r"C:\AzOS\missing.exe");
-    azos_secours::keep_running(&missing, &[], Limits::default(), |end, next| {
+    azos_rescue::keep_running(&missing, &[], Limits::default(), |end, next| {
         ends.push((end, next))
     });
     assert_eq!(ends, [(End::NotStarted, Next::Restore)]);

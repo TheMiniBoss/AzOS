@@ -1,5 +1,5 @@
 [package]
-name = "azos-secours"
+name = "azos-rescue"
 description = "Starts AzOS, watches it, and gives the desktop of Windows back when it fails"
 version.workspace = true
 edition.workspace = true

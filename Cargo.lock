@@ -19,20 +19,20 @@ name = "azos-core"
 version = "0.1.0"
 
 [[package]]
-name = "azos-secours"
-version = "0.1.0"
-dependencies = [
- "azos-core",
- "azos-windows",
-]
-
-[[package]]
-name = "azos-sonde"
+name = "azos-probe"
 version = "0.1.0"
 dependencies = [
  "azos-core",
  "azos-windows",
  "png",
+]
+
+[[package]]
+name = "azos-rescue"
+version = "0.1.0"
+dependencies = [
+ "azos-core",
+ "azos-windows",
 ]
 
 [[package]]

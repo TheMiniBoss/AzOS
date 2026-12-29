@@ -1,70 +1,70 @@
-# Ce qui manque à Veka pour AzOS
+# What Veka is missing for AzOS
 
-Relevé le 29 décembre 2026 sur Veka 0.126.13 (commit `e70d460`), en lisant le code. Rien n'a été essayé sur un PC Windows.
-Les exemples sont des souhaits, pas une API existante. Coche un élément quand il est fait dans Veka.
+Noted on December 29, 2026 on Veka 0.126.13 (commit `e70d460`), by reading the code. Nothing was tried on a Windows PC.
+The examples are wishes, not an existing API. Tick an item once it is done in Veka.
 
-## Bloquant pour la première version
+## Blocking for the first version
 
-### [ ] 1. Une fenêtre de shell
-- **Ce qui manque** : dans `WindowDesc`, le niveau de la fenêtre (toujours devant, normal, tout au fond), « ne prend pas le focus au clic » et « absente de la barre des tâches et d'Alt+Tab ». Aujourd'hui, `veka-platform-windows` crée toujours une fenêtre d'application ordinaire.
-- **Pourquoi** : la barre et le Dock restent devant. Un clic dessus ne doit pas retirer le clavier à l'application en cours. Le bureau reste derrière tout.
-- **Exemple** : `WindowDesc::new("Dock").chrome(Chrome::transparent()).level(WindowLevel::TopMost).activates(false).in_task_switcher(false)`
-- **Urgence** : bloquant.
+### [ ] 1. A shell window
+- **What is missing**: in `WindowDesc`, the level of the window (always in front, normal, at the very back), "does not take the focus on click" and "absent from the taskbar and Alt+Tab". Today, `veka-platform-windows` always makes an ordinary app window.
+- **Why**: the bar and the Dock stay in front. A click on them must not take the keyboard away from the app in use. The desktop stays behind everything.
+- **Example**: `WindowDesc::new("Dock").chrome(Chrome::transparent()).level(WindowLevel::TopMost).activates(false).in_task_switcher(false)`
+- **Urgency**: blocking.
 
-### [ ] 2. Placer, montrer et cacher une fenêtre depuis le code
-- **Ce qui manque** : une action publique pour déplacer, redimensionner, cacher et remontrer une fenêtre déjà ouverte. `PlatformWindow::set_frame` existe, mais une application n'y a pas accès (`WindowAction` ne propose que réduire, agrandir, fermer, plein écran et activer). La position est aussi absente de `VekaWindowDesc` en C.
-- **Pourquoi** : suivre un changement de résolution, masquer le Dock automatiquement, rouvrir le lanceur sans recréer sa fenêtre.
-- **Exemple** : `set_window_frame("dock", Rect::new(x, y, w, h)); hide_window("lanceur"); show_window("lanceur");`
-- **Urgence** : bloquant.
+### [ ] 2. Place, show and hide a window from code
+- **What is missing**: a public action to move, resize, hide and show again a window that is already open. `PlatformWindow::set_frame` exists, but an app has no access to it (`WindowAction` only offers minimize, maximize, close, fullscreen and activate). The position is also absent from `VekaWindowDesc` in C.
+- **Why**: follow a change of resolution, hide the Dock automatically, reopen the launcher without making its window again.
+- **Example**: `set_window_frame("dock", Rect::new(x, y, w, h)); hide_window("launcher"); show_window("launcher");`
+- **Urgency**: blocking.
 
-## Bloquant pour une étape suivante
+## Blocking for a later step
 
-### [ ] 3. Les écrans
-- **Ce qui manque** : la liste des écrans (cadre, zone libre, échelle, écran principal), un événement quand elle change, et une position de fenêtre relative à un écran. Les positions sont en points depuis l'écran principal, ce qui est ambigu quand les écrans n'ont pas la même échelle.
-- **Pourquoi** : une barre et un fond par écran.
-- **Exemple** : `for s in screens() { … WindowDesc::new("Barre").screen(s.id).position(Point::ZERO) }` et `.on_screens_change(|ecrans| …)`
-- **Urgence** : bloquant pour plusieurs écrans, pas pour un seul.
+### [ ] 3. Screens
+- **What is missing**: the list of screens (frame, free area, scale, main screen), an event when it changes, and a window position relative to a screen. Positions are in points from the main screen, which is ambiguous when screens do not have the same scale.
+- **Why**: one bar and one wallpaper per screen.
+- **Example**: `for s in screens() { … WindowDesc::new("Bar").screen(s.id).position(Point::ZERO) }` and `.on_screens_change(|screens| …)`
+- **Urgency**: blocking for several screens, not for a single one.
 
-### [ ] 4. Afficher une image vivante de Windows
-- **Ce qui manque** : dans `App`, une image reliée à une texture Direct3D qui change à chaque image. Cela n'existe qu'en mode hôte (`Host::add_texture`, `veka_texture_from_native`). Avec `App`, il faut recopier des pixels RGBA.
-- **Pourquoi** : aperçus des fenêtres dans le Dock, Alt+Tab et la vue d'ensemble.
-- **Exemple** : `let apercu = LiveImage::from_d3d11_shared(handle, w, h); Image(apercu.image()); apercu.changed();`
-- **Urgence** : bloquant pour la vue d'ensemble des fenêtres.
+### [ ] 4. Show a live image from Windows
+- **What is missing**: in `App`, an image tied to a Direct3D texture that changes at each frame. This only exists in host mode (`Host::add_texture`, `veka_texture_from_native`). With `App`, RGBA pixels have to be copied.
+- **Why**: window previews in the Dock, Alt+Tab and the overview.
+- **Example**: `let preview = LiveImage::from_d3d11_shared(handle, w, h); Image(preview.image()); preview.changed();`
+- **Urgency**: blocking for the window overview.
 
-### [ ] 5. La poignée native d'une fenêtre
-- **Ce qui manque** : obtenir le `HWND` d'une fenêtre ouverte par `App`.
-- **Pourquoi** : AzOS doit exclure ses fenêtres de ses propres captures et les relier aux fonctions du système qui demandent un `HWND`.
-- **Exemple** : `window_handle("dock") -> Option<RawWindowHandle>`
-- **Urgence** : bloquant pour les aperçus et le verre du bureau.
+### [ ] 5. The native handle of a window
+- **What is missing**: getting the `HWND` of a window opened by `App`.
+- **Why**: AzOS must leave its own windows out of its captures and tie them to the system functions that ask for an `HWND`.
+- **Example**: `window_handle("dock") -> Option<RawWindowHandle>`
+- **Urgency**: blocking for previews and desktop glass.
 
-## Non bloquant
+## Not blocking
 
-### [ ] 6. Un verre qui voit le bureau
-- **Ce qui manque** : un matériau (verre, Abstract Waves) qui déforme ce qui est derrière la fenêtre. La documentation de `SystemBackdrop` le dit : un verre de Veka ne lit que ce que Veka dessine. Acrylic et Mica existent, mais sans les vagues.
-- **Pourquoi** : ton style sur le Dock et la barre, au-dessus du fond d'écran et des autres applications.
-- **Exemple** : `Dock().material(.abstractWaves(source: .behindWindow))`, avec les éléments 4 et 5 comme base.
-- **Urgence** : non bloquant (Acrylic en attendant).
+### [ ] 6. Glass that sees the desktop
+- **What is missing**: a material (glass, Abstract Waves) that bends what is behind the window. The documentation of `SystemBackdrop` says so: a Veka glass only reads what Veka draws. Acrylic and Mica exist, but without the waves.
+- **Why**: your style on the Dock and the bar, over the wallpaper and the other apps.
+- **Example**: `Dock().material(.abstractWaves(source: .behindWindow))`, built on items 4 and 5.
+- **Urgency**: not blocking (Acrylic in the meantime).
 
-### [ ] 7. Des menus qui sortent de la fenêtre
-- **Ce qui manque** : `Menu`, `context_menu` et `popover` restent dans leur fenêtre (0.126.11 les fait défiler quand la place manque).
-- **Pourquoi** : une barre de quelques dizaines de points ouvre des menus bien plus hauts.
-- **Exemple** : `.context_menu(items).menu_placement(MenuPlacement::OwnWindow)`
-- **Urgence** : non bloquant (une fenêtre transparente plus haute convient : Veka y laisse déjà passer les clics dans le vide).
+### [ ] 7. Menus that leave the window
+- **What is missing**: `Menu`, `context_menu` and `popover` stay inside their window (0.126.11 scrolls them when space runs out).
+- **Why**: a bar a few dozen points high opens much taller menus.
+- **Example**: `.context_menu(items).menu_placement(MenuPlacement::OwnWindow)`
+- **Urgency**: not blocking (a taller transparent window works: Veka already lets clicks through its empty parts).
 
-### [ ] 8. Changer un état depuis un autre fil, en Rust
-- **Ce qui manque** : `Refresher` ne réévalue que les vues `.vk`. Une vue écrite en Rust n'a pas d'équivalent.
-- **Pourquoi** : fenêtres ouvertes, son, réseau et batterie changent hors du fil de l'interface.
-- **Exemple** : `let envoyer = etat.sender(); std::thread::spawn(move || envoyer.set(valeur));`
-- **Urgence** : non bloquant si l'interface d'AzOS est en `.vk`.
+### [ ] 8. Change a state from another thread, in Rust
+- **What is missing**: `Refresher` only evaluates `.vk` views again. A view written in Rust has no equivalent.
+- **Why**: open windows, sound, network and battery change outside the interface thread.
+- **Example**: `let send = state.sender(); std::thread::spawn(move || send.set(value));`
+- **Urgency**: not blocking if the AzOS interface is in `.vk`.
 
-### [ ] 9. Glisser-déposer : déplacer, pas seulement copier
-- **Ce qui manque** : l'effet « déplacer » ou « lien » avec les autres applications : un dépôt reçu ou envoyé ne peut être que « copier ».
-- **Pourquoi** : le bureau et le gestionnaire de fichiers.
-- **Exemple** : `.on_drop_with(|items, point| DropEffect::Move)`
-- **Urgence** : non bloquant avant le gestionnaire de fichiers.
+### [ ] 9. Drag and drop: move, not only copy
+- **What is missing**: the "move" or "link" effect with other apps: a drop received or sent can only be "copy".
+- **Why**: the desktop and the file manager.
+- **Example**: `.on_drop_with(|items, point| DropEffect::Move)`
+- **Urgency**: not blocking before the file manager.
 
-### [ ] 10. Plein écran sur Windows
-- **Ce qui manque** : `WindowAction::ToggleFullscreen` ne fait rien sur Windows (noté « pas encore » dans le code).
-- **Pourquoi** : lanceur plein écran, visionneuse, écran de verrouillage.
-- **Exemple** : `WindowAction::ToggleFullscreen.perform()`
-- **Urgence** : non bloquant (l'élément 2 permet de couvrir l'écran).
+### [ ] 10. Fullscreen on Windows
+- **What is missing**: `WindowAction::ToggleFullscreen` does nothing on Windows (marked "not yet" in the code).
+- **Why**: fullscreen launcher, viewer, lock screen.
+- **Example**: `WindowAction::ToggleFullscreen.perform()`
+- **Urgency**: not blocking (item 2 is enough to cover the screen).
