@@ -24,6 +24,8 @@ bloquants sont ajoutés à Veka.
 - Il ne masque pas la barre des tâches, ne touche pas au registre et ne remplace pas Explorer. Le programme de secours
   passe avant tout cela.
 - Pas de DLL dans les autres applications, pas de droits d'administrateur.
+- Pas encore les boutons de fenêtre d'AzOS dans les autres applications (Chrome et Discord compris). C'est prévu
+  ensuite, en option expérimentale : `azos-windows` donnera déjà la position et l'état de chaque fenêtre.
 - Pas encore la touche Windows seule, les icônes de notification, ni les aperçus de fenêtres.
 
 ## Approches
