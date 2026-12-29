@@ -1,0 +1,11 @@
+[package]
+name = "azos-core"
+description = "What AzOS knows and decides, without any call to Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

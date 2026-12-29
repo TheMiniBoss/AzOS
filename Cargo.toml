@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+authors = ["TheMiniBoss"]
+publish = false
+
+[workspace.dependencies]
+azos-core = { path = "crates/azos-core" }
+azos-windows = { path = "crates/azos-windows" }
+# The same version as Veka, so that both share one build of it.
+windows = "0.62"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"

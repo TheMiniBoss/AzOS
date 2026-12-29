@@ -1,0 +1,3 @@
+//! What AzOS knows and decides. No call to Windows here: this crate builds and is tested on any system.
+
+pub mod system;
