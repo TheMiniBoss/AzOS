@@ -14,6 +14,7 @@ azos-core = { path = "crates/azos-core" }
 azos-windows = { path = "crates/azos-windows" }
 # The same version as Veka, so that both share one build of it.
 windows = "0.62"
+windows-core = "0.62"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

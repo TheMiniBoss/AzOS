@@ -3,7 +3,6 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::mpsc;
-use std::thread::JoinHandle;
 
 use azos_core::windows::{Snapshot, Window, WindowChange, WindowId, WindowList, WindowTraits};
 use windows::Win32::Foundation::{CloseHandle, E_ABORT, HWND, LPARAM, PROPERTYKEY, WPARAM};
@@ -20,13 +19,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor,
     GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowThreadProcessId,
     InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE,
-    PeekMessageW, PostMessageW, PostThreadMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer,
-    ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_QUIT, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    PeekMessageW, PostMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer, ShowWindowAsync,
+    WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
 
 use crate::com::Com;
+use crate::thread::Loop;
 
 /// `PKEY_AppUserModel_ID`.
 const APP_ID: PROPERTYKEY = PROPERTYKEY {
@@ -199,8 +198,7 @@ fn existing(window: WindowId) -> Result<HWND> {
 
 /// Follows the windows from a thread of its own, until it is dropped.
 pub struct Watcher {
-    thread: u32,
-    join: Option<JoinHandle<()>>,
+    _thread: Loop,
 }
 
 /// What the thread of a [`Watcher`] keeps.
@@ -219,31 +217,8 @@ impl Watcher {
     /// `on_change` is called on the thread of the watcher: first with the windows already open, then at
     /// each change.
     pub fn new(on_change: impl FnMut(WindowChange) + Send + 'static) -> Result<Watcher> {
-        let (ready, started) = mpsc::channel();
-        let join = std::thread::Builder::new()
-            .name("AzOS windows".into())
-            .spawn(move || follow(Box::new(on_change), &ready))
-            .map_err(|e| Error::new(E_ABORT, e.to_string()))?;
-        match started.recv() {
-            Ok(Ok(thread)) => Ok(Watcher {
-                thread,
-                join: Some(join),
-            }),
-            Ok(Err(e)) => Err(e),
-            Err(_) => Err(Error::new(E_ABORT, "the thread of the windows stopped")),
-        }
-    }
-}
-
-impl Drop for Watcher {
-    fn drop(&mut self) {
-        // SAFETY: the thread had its message queue before `new` returned.
-        let told = unsafe { PostThreadMessageW(self.thread, WM_QUIT, WPARAM(0), LPARAM(0)) }.is_ok();
-        if let Some(join) = self.join.take()
-            && told
-        {
-            let _ = join.join();
-        }
+        let thread = Loop::start("AzOS windows", move |ready| follow(Box::new(on_change), ready))?;
+        Ok(Watcher { _thread: thread })
     }
 }
 

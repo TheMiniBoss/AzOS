@@ -15,7 +15,7 @@ bloquants sont ajoutés à Veka.
 | Fenêtres | la liste en direct, celle qui est active ; activer, réduire, fermer | `EnumWindows`, `SetWinEventHook`, DWM |
 | Applications | les applications installées (Store compris), leurs icônes ; les lancer | dossier Applications du shell, `IShellItemImageFactory` |
 | Son | volume, muet, changements en direct | `IAudioEndpointVolume` |
-| Réseau et batterie | connecté ou non, niveau, en charge | `INetworkListManager`, `GetSystemPowerStatus` |
+| Réseau et batterie | connecté ou non, niveau, en charge | `GetNetworkConnectivityHint`, `GetSystemPowerStatus` |
 | Raccourcis | des raccourcis qui marchent partout | `RegisterHotKey` |
 | Secours | un programme séparé qui lance AzOS, le surveille, et rend le bureau de Windows s'il ne démarre pas, plante ou se bloque | surveillance du processus |
 

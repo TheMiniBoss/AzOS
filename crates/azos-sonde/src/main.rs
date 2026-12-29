@@ -1,11 +1,14 @@
-//! `azos-sonde`: shows in a terminal what the foundation of AzOS sees. It changes nothing in Windows.
+//! `azos-sonde`: shows in a terminal what the foundation of AzOS sees. Only `volume` and `muet` change
+//! something in Windows.
 
 use std::process::ExitCode;
 
+use azos_core::shortcuts::{BadShortcut, Shortcut};
+use azos_core::status::{Network, Status};
 use azos_core::windows::{Window, WindowChange, WindowList};
 
 const HELP: &str = "\
-azos-sonde : ce que le socle d'AzOS voit de Windows. Ne modifie rien dans Windows.
+azos-sonde : ce que le socle d'AzOS voit de Windows.
 
   azos-sonde systeme     la version de Windows
   azos-sonde fenetres    les fenêtres ouvertes, par application
@@ -14,6 +17,12 @@ azos-sonde : ce que le socle d'AzOS voit de Windows. Ne modifie rien dans Window
   azos-sonde lancer ID   lance l'application qui a cette identité
   azos-sonde icone ID FICHIER.png
                          enregistre l'icône d'une application (ou d'un programme, par son chemin)
+  azos-sonde etat        le son, le réseau et la batterie
+  azos-sonde suivre-etat les mêmes, puis chaque changement en direct (Ctrl+C pour arrêter)
+  azos-sonde volume 30   règle le volume de Windows, de 0 à 100
+  azos-sonde muet oui    coupe le son de Windows (non : le remet)
+  azos-sonde raccourci Ctrl+Alt+Espace
+                         écoute ce raccourci depuis toutes les applications (Ctrl+C pour arrêter)
   azos-sonde aide        cette aide";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -24,6 +33,11 @@ enum Command {
     Apps,
     Launch(String),
     Icon { of: String, file: String },
+    Status,
+    WatchStatus,
+    Volume(u8),
+    Mute(bool),
+    Shortcut(Shortcut),
     Help,
 }
 
@@ -37,6 +51,21 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["icone", of, file] => Ok(Command::Icon {
             of: of.into(),
             file: file.into(),
+        }),
+        ["etat"] => Ok(Command::Status),
+        ["suivre-etat"] => Ok(Command::WatchStatus),
+        ["volume", volume] => match volume.parse() {
+            Ok(volume @ 0..=100) => Ok(Command::Volume(volume)),
+            _ => Err(format!("le volume va de 0 à 100, pas {volume}")),
+        },
+        ["muet", "oui"] => Ok(Command::Mute(true)),
+        ["muet", "non"] => Ok(Command::Mute(false)),
+        ["raccourci", shortcut] => shortcut.parse().map(Command::Shortcut).map_err(|e| match e {
+            BadShortcut::UnknownKey(key) => format!("touche inconnue : {key}"),
+            BadShortcut::NotOneKey => {
+                "un raccourci a une seule touche en plus de Ctrl, Alt, Maj et Win".into()
+            }
+            BadShortcut::NeedsModifier => "ajoute Ctrl, Alt ou Win à ce raccourci".into(),
         }),
         [] | ["aide" | "--help" | "-h"] => Ok(Command::Help),
         _ => Err(format!("commande inconnue : {}", args.join(" "))),
@@ -96,6 +125,33 @@ fn line(change: &WindowChange) -> String {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
+fn status_line(status: &Status) -> String {
+    let sound = match status.sound {
+        Some(s) if s.muted => format!("son coupé (volume {} %)", s.volume),
+        Some(s) => format!("volume {} %", s.volume),
+        None => "pas de sortie son".into(),
+    };
+    let network = match status.network {
+        Network::Offline => "hors ligne",
+        Network::Limited => "réseau sans Internet",
+        Network::Internet => "Internet",
+    };
+    let battery = match status.battery {
+        Some(b) => {
+            let state = match b.left {
+                _ if b.charging => ", en charge".into(),
+                _ if b.plugged => ", sur secteur".into(),
+                Some(left) => format!(", encore {} min", left.as_secs() / 60),
+                None => String::new(),
+            };
+            format!("batterie {} %{state}", b.level)
+        }
+        None => "pas de batterie".into(),
+    };
+    format!("{sound} | {network} | {battery}")
+}
+
 /// The name of the program, without its folder; the identity of a Store app, whose program is shared.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn app_name(window: &Window) -> String {
@@ -149,6 +205,33 @@ fn run(command: Command) -> Result<(), String> {
             save(&icon, &file).map_err(|e| format!("{file} : {e}"))?;
             println!("{file} : {} × {}", icon.width, icon.height);
         }
+        Command::Status => println!("{}", status_line(&azos_windows::status::read())),
+        Command::WatchStatus => {
+            let (send, states) = std::sync::mpsc::channel();
+            let _watcher = azos_windows::status::Watcher::new(move |status| {
+                let _ = send.send(status);
+            })
+            .map_err(|e| e.message())?;
+            for status in states {
+                println!("{}", status_line(&status));
+            }
+        }
+        Command::Volume(volume) => azos_windows::status::set_volume(volume).map_err(|e| e.message())?,
+        Command::Mute(muted) => azos_windows::status::set_muted(muted).map_err(|e| e.message())?,
+        Command::Shortcut(shortcut) => {
+            let (send, presses) = std::sync::mpsc::channel();
+            let (_held, given) = azos_windows::shortcuts::Shortcuts::new(vec![shortcut], move |_| {
+                let _ = send.send(());
+            })
+            .map_err(|e| e.message())?;
+            for result in given {
+                result.map_err(|e| format!("Windows refuse {shortcut} : {}", e.message()))?;
+            }
+            println!("J'écoute {shortcut}.");
+            for () in presses {
+                println!("{shortcut}");
+            }
+        }
         Command::Help => {}
     }
     Ok(())
@@ -194,6 +277,10 @@ mod tests {
                 file: "c.png".into()
             })
         );
+        assert_eq!(parse(&words("volume 30")), Ok(Command::Volume(30)));
+        assert!(parse(&words("volume 130")).is_err());
+        assert!(parse(&words("raccourci Ctrl+Alt+Espace")).is_ok());
+        assert!(parse(&words("raccourci A")).is_err());
         assert!(parse(&words("lancer")).is_err());
         assert_eq!(parse(&words("")), Ok(Command::Help));
         assert!(parse(&words("systeme encore")).is_err());

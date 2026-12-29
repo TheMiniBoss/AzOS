@@ -5,5 +5,8 @@ pub mod apps;
 mod com;
 pub mod desktop;
 pub mod rescue;
+pub mod shortcuts;
+pub mod status;
 pub mod system;
+mod thread;
 pub mod windows;
