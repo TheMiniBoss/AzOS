@@ -14,5 +14,8 @@ note dans [`VEKA_MANQUES.md`](VEKA_MANQUES.md).
 
 `azos-sonde` montre dans un terminal ce que le socle voit de Windows, sans rien modifier : `azos-sonde fenetres`,
 `azos-sonde suivre` pour voir les changements en direct, `azos-sonde applis`, `azos-sonde aide` pour le reste.
-Le programme est joint à chaque passage de la CI (GitHub, onglet **Actions**, artefact `azos-sonde`). Pour le construire :
+Le programme est joint à chaque passage de la CI (GitHub, onglet **Actions**, artefact `azos-socle`). Pour le construire :
 `cargo run -p azos-sonde -- systeme`.
+
+`azos-secours` lance un programme, le surveille, et rend le bureau Windows s'il échoue. Pour l'essayer sans AzOS :
+`azos-secours patient.exe plante` (ou `bloque`, `muet`, `quitte`). Il ne modifie aucun réglage de Windows.
