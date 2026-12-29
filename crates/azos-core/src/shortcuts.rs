@@ -22,31 +22,20 @@ pub enum BadShortcut {
     NeedsModifier,
 }
 
-/// The first name of a code is the one shown.
-const NAMES: [(&str, u16); 23] = [
+const NAMES: [(&str, u16); 13] = [
     ("Space", 0x20),
-    ("Espace", 0x20),
     ("Tab", 0x09),
     ("Enter", 0x0D),
-    ("Entrée", 0x0D),
     ("Esc", 0x1B),
-    ("Échap", 0x1B),
     ("PageUp", 0x21),
     ("PageDown", 0x22),
     ("End", 0x23),
-    ("Fin", 0x23),
     ("Home", 0x24),
-    ("Début", 0x24),
     ("Left", 0x25),
-    ("Gauche", 0x25),
     ("Up", 0x26),
-    ("Haut", 0x26),
     ("Right", 0x27),
-    ("Droite", 0x27),
     ("Down", 0x28),
-    ("Bas", 0x28),
     ("Delete", 0x2E),
-    ("Suppr", 0x2E),
 ];
 const F1: u16 = 0x70;
 const F24: u16 = 0x87;
@@ -80,7 +69,7 @@ impl FromStr for Shortcut {
             match part.to_lowercase().as_str() {
                 "ctrl" => shortcut.ctrl = true,
                 "alt" => shortcut.alt = true,
-                "shift" | "maj" => shortcut.shift = true,
+                "shift" => shortcut.shift = true,
                 "win" => shortcut.win = true,
                 _ if shortcut.key != 0 => return Err(BadShortcut::NotOneKey),
                 _ => shortcut.key = key(part).ok_or_else(|| BadShortcut::UnknownKey(part.into()))?,
@@ -129,16 +118,16 @@ mod tests {
 
     #[test]
     fn reads_and_writes_shortcuts() {
-        assert_eq!(read("ctrl + alt + espace").unwrap(), "Ctrl+Alt+Space");
-        assert_eq!(read("Maj+Win+s").unwrap(), "Shift+Win+S");
-        assert_eq!(read("Alt+échap").unwrap(), "Alt+Esc");
+        assert_eq!(read("ctrl + alt + space").unwrap(), "Ctrl+Alt+Space");
+        assert_eq!(read("Shift+Win+s").unwrap(), "Shift+Win+S");
+        assert_eq!(read("Alt+esc").unwrap(), "Alt+Esc");
         assert_eq!(read("F12").unwrap(), "F12");
         assert_eq!(read("Ctrl+F").unwrap(), "Ctrl+F");
     }
 
     #[test]
     fn refuses_what_cannot_be_a_shortcut() {
-        assert_eq!(read("Ctrl+Truc"), Err(BadShortcut::UnknownKey("Truc".into())));
+        assert_eq!(read("Ctrl+Thing"), Err(BadShortcut::UnknownKey("Thing".into())));
         assert_eq!(read("Ctrl+F25"), Err(BadShortcut::UnknownKey("F25".into())));
         assert_eq!(read("Ctrl+Alt"), Err(BadShortcut::NotOneKey));
         assert_eq!(read("Ctrl+A+B"), Err(BadShortcut::NotOneKey));

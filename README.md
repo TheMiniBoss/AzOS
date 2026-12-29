@@ -1,22 +1,24 @@
 # AzOS
 
-Un bureau pour Windows 11, dessiné avec [Veka](https://github.com/TheMiniBoss/Veka). Windows garde le noyau, les
-pilotes et les applications ; AzOS remplace ce qu'on voit.
+A desktop for Windows 11, drawn with [Veka](https://github.com/TheMiniBoss/Veka). Windows keeps the kernel, the drivers
+and the apps; AzOS replaces what you see.
 
-État : le socle est en construction. Son plan est dans [`docs/SOCLE.md`](docs/SOCLE.md).
+Status: the foundation is in place, the interface comes next. The plan is in [`docs/FOUNDATION.md`](docs/FOUNDATION.md).
 
-## Règle
+## Rules
 
-Veka s'utilise tel quel. On ne le modifie pas d'ici, on ne le copie pas et on ne contourne pas ses manques : on les
-note dans [`VEKA_MANQUES.md`](VEKA_MANQUES.md).
+- Veka is used as it is. We do not change it from here, copy it or work around its gaps: we list them in
+  [`VEKA_MANQUES.md`](VEKA_MANQUES.md).
+- Everything in this repository is in English: code, documents, commands and interface.
 
-## Essayer le socle
+## Try the foundation
 
-`azos-sonde` montre dans un terminal ce que le socle voit de Windows : `azos-sonde fenetres`, `azos-sonde suivre` pour
-voir les changements en direct, `azos-sonde applis`, `azos-sonde etat` (son, réseau, batterie), `azos-sonde aide` pour
-le reste. Seules `volume` et `muet` changent un réglage de Windows.
-Le programme est joint à chaque passage de la CI (GitHub, onglet **Actions**, artefact `azos-socle`). Pour le construire :
-`cargo run -p azos-sonde -- systeme`.
+`azos-probe` shows in a terminal what the foundation sees of Windows: `azos-probe windows`, `azos-probe watch` to see the
+changes live, `azos-probe apps`, `azos-probe status` (sound, network, battery), `azos-probe help` for the rest. Only
+`volume` and `mute` change a setting of Windows.
 
-`azos-secours` lance un programme, le surveille, et rend le bureau Windows s'il échoue. Pour l'essayer sans AzOS :
-`azos-secours patient.exe plante` (ou `bloque`, `muet`, `quitte`). Il ne modifie aucun réglage de Windows.
+The program comes with each CI run (GitHub, **Actions** tab, `azos-foundation` artifact). To build it:
+`cargo run -p azos-probe -- system`.
+
+`azos-rescue` starts a program, watches it, and gives the Windows desktop back if it fails. To try it without AzOS:
+`azos-rescue patient.exe crash` (or `freeze`, `silent`, `quit`). It changes no setting of Windows.

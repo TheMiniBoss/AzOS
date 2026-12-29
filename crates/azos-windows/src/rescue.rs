@@ -1,4 +1,4 @@
-//! What AzOS and its rescue program tell each other: « ready » once, then a sign of life now and then.
+//! What AzOS and its rescue program tell each other: "ready" once, then a sign of life now and then.
 //!
 //! Two events of Windows, whose name goes to AzOS in an environment variable.
 
@@ -142,7 +142,7 @@ fn wait(azos: &Child, event: &Event, time: Duration) -> std::io::Result<Heard> {
     /// The answer for the second handle.
     const SIGNAL: u32 = WAIT_OBJECT_0.0 + 1;
     let handles = [HANDLE(azos.as_raw_handle()), event.0];
-    // Never `u32::MAX`, which means « for ever ».
+    // Never `u32::MAX`, which means "for ever".
     let time = u32::try_from(time.as_millis()).unwrap_or(u32::MAX - 1);
     // SAFETY: both handles stay open during the call.
     match unsafe { WaitForMultipleObjects(&handles, false, time) } {

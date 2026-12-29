@@ -1,5 +1,5 @@
 [package]
-name = "azos-sonde"
+name = "azos-probe"
 description = "Shows in a terminal what the foundation of AzOS sees"
 version.workspace = true
 edition.workspace = true

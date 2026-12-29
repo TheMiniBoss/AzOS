@@ -1,4 +1,4 @@
-//! `azos-sonde`: shows in a terminal what the foundation of AzOS sees. Only `volume` and `muet` change
+//! `azos-probe`: shows in a terminal what the foundation of AzOS sees. Only `volume` and `mute` change
 //! something in Windows.
 
 use std::process::ExitCode;
@@ -8,22 +8,22 @@ use azos_core::status::{Network, Status};
 use azos_core::windows::{Window, WindowChange, WindowList};
 
 const HELP: &str = "\
-azos-sonde : ce que le socle d'AzOS voit de Windows.
+azos-probe: what the foundation of AzOS sees of Windows.
 
-  azos-sonde systeme     la version de Windows
-  azos-sonde fenetres    les fenêtres ouvertes, par application
-  azos-sonde suivre      les mêmes, puis chaque changement en direct (Ctrl+C pour arrêter)
-  azos-sonde applis      les applications installées et leur identité
-  azos-sonde lancer ID   lance l'application qui a cette identité
-  azos-sonde icone ID FICHIER.png
-                         enregistre l'icône d'une application (ou d'un programme, par son chemin)
-  azos-sonde etat        le son, le réseau et la batterie
-  azos-sonde suivre-etat les mêmes, puis chaque changement en direct (Ctrl+C pour arrêter)
-  azos-sonde volume 30   règle le volume de Windows, de 0 à 100
-  azos-sonde muet oui    coupe le son de Windows (non : le remet)
-  azos-sonde raccourci Ctrl+Alt+Espace
-                         écoute ce raccourci depuis toutes les applications (Ctrl+C pour arrêter)
-  azos-sonde aide        cette aide";
+  azos-probe system        the version of Windows
+  azos-probe windows       the open windows, by app
+  azos-probe watch         the same, then each change live (Ctrl+C to stop)
+  azos-probe apps          the installed apps and their identity
+  azos-probe launch ID     starts the app with this identity
+  azos-probe icon ID FILE.png
+                           saves the icon of an app (or of a program, by its path)
+  azos-probe status        sound, network and battery
+  azos-probe watch-status  the same, then each change live (Ctrl+C to stop)
+  azos-probe volume 30     sets the volume of Windows, from 0 to 100
+  azos-probe mute on       mutes Windows (off: unmutes it)
+  azos-probe shortcut Ctrl+Alt+Space
+                           listens to this shortcut from every app (Ctrl+C to stop)
+  azos-probe help          this help";
 
 #[derive(Debug, PartialEq, Eq)]
 enum Command {
@@ -43,32 +43,32 @@ enum Command {
 
 fn parse(args: &[String]) -> Result<Command, String> {
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["systeme"] => Ok(Command::System),
-        ["fenetres"] => Ok(Command::Windows),
-        ["suivre"] => Ok(Command::Watch),
-        ["applis"] => Ok(Command::Apps),
-        ["lancer", id] => Ok(Command::Launch(id.into())),
-        ["icone", of, file] => Ok(Command::Icon {
+        ["system"] => Ok(Command::System),
+        ["windows"] => Ok(Command::Windows),
+        ["watch"] => Ok(Command::Watch),
+        ["apps"] => Ok(Command::Apps),
+        ["launch", id] => Ok(Command::Launch(id.into())),
+        ["icon", of, file] => Ok(Command::Icon {
             of: of.into(),
             file: file.into(),
         }),
-        ["etat"] => Ok(Command::Status),
-        ["suivre-etat"] => Ok(Command::WatchStatus),
+        ["status"] => Ok(Command::Status),
+        ["watch-status"] => Ok(Command::WatchStatus),
         ["volume", volume] => match volume.parse() {
             Ok(volume @ 0..=100) => Ok(Command::Volume(volume)),
-            _ => Err(format!("le volume va de 0 à 100, pas {volume}")),
+            _ => Err(format!("the volume goes from 0 to 100, not {volume}")),
         },
-        ["muet", "oui"] => Ok(Command::Mute(true)),
-        ["muet", "non"] => Ok(Command::Mute(false)),
-        ["raccourci", shortcut] => shortcut.parse().map(Command::Shortcut).map_err(|e| match e {
-            BadShortcut::UnknownKey(key) => format!("touche inconnue : {key}"),
+        ["mute", "on"] => Ok(Command::Mute(true)),
+        ["mute", "off"] => Ok(Command::Mute(false)),
+        ["shortcut", shortcut] => shortcut.parse().map(Command::Shortcut).map_err(|e| match e {
+            BadShortcut::UnknownKey(key) => format!("unknown key: {key}"),
             BadShortcut::NotOneKey => {
-                "un raccourci a une seule touche en plus de Ctrl, Alt, Maj et Win".into()
+                "a shortcut has exactly one key besides Ctrl, Alt, Shift and Win".into()
             }
-            BadShortcut::NeedsModifier => "ajoute Ctrl, Alt ou Win à ce raccourci".into(),
+            BadShortcut::NeedsModifier => "add Ctrl, Alt or Win to this shortcut".into(),
         }),
-        [] | ["aide" | "--help" | "-h"] => Ok(Command::Help),
-        _ => Err(format!("commande inconnue : {}", args.join(" "))),
+        [] | ["help" | "--help" | "-h"] => Ok(Command::Help),
+        _ => Err(format!("unknown command: {}", args.join(" "))),
     }
 }
 
@@ -102,12 +102,12 @@ fn by_app(list: &WindowList) -> String {
             } else {
                 ' '
             };
-            let minimized = if window.minimized { " (réduite)" } else { "" };
+            let minimized = if window.minimized { " (minimized)" } else { "" };
             text += &format!("  {mark} {}{minimized}\n", window.title);
         }
     }
     if text.is_empty() {
-        text = "Aucune fenêtre ouverte.\n".into();
+        text = "No open window.\n".into();
     }
     text
 }
@@ -116,38 +116,38 @@ fn by_app(list: &WindowList) -> String {
 #[cfg_attr(not(windows), allow(dead_code))]
 fn line(change: &WindowChange) -> String {
     match change {
-        WindowChange::Opened(w) => format!("+ {:#x} {} : {}", w.id.0, app_name(w), w.title),
-        WindowChange::Changed(w) if w.minimized => format!("~ {:#x} {} (réduite)", w.id.0, w.title),
+        WindowChange::Opened(w) => format!("+ {:#x} {}: {}", w.id.0, app_name(w), w.title),
+        WindowChange::Changed(w) if w.minimized => format!("~ {:#x} {} (minimized)", w.id.0, w.title),
         WindowChange::Changed(w) => format!("~ {:#x} {}", w.id.0, w.title),
         WindowChange::Closed(id) => format!("- {:#x}", id.0),
         WindowChange::Activated(Some(id)) => format!("> {:#x} active", id.0),
-        WindowChange::Activated(None) => "> aucune fenêtre active".into(),
+        WindowChange::Activated(None) => "> no active window".into(),
     }
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
 fn status_line(status: &Status) -> String {
     let sound = match status.sound {
-        Some(s) if s.muted => format!("son coupé (volume {} %)", s.volume),
-        Some(s) => format!("volume {} %", s.volume),
-        None => "pas de sortie son".into(),
+        Some(s) if s.muted => format!("muted (volume {}%)", s.volume),
+        Some(s) => format!("volume {}%", s.volume),
+        None => "no sound output".into(),
     };
     let network = match status.network {
-        Network::Offline => "hors ligne",
-        Network::Limited => "réseau sans Internet",
+        Network::Offline => "offline",
+        Network::Limited => "network without Internet",
         Network::Internet => "Internet",
     };
     let battery = match status.battery {
         Some(b) => {
             let state = match b.left {
-                _ if b.charging => ", en charge".into(),
-                _ if b.plugged => ", sur secteur".into(),
-                Some(left) => format!(", encore {} min", left.as_secs() / 60),
+                _ if b.charging => ", charging".into(),
+                _ if b.plugged => ", plugged in".into(),
+                Some(left) => format!(", {} min left", left.as_secs() / 60),
                 None => String::new(),
             };
-            format!("batterie {} %{state}", b.level)
+            format!("battery {}%{state}", b.level)
         }
-        None => "pas de batterie".into(),
+        None => "no battery".into(),
     };
     format!("{sound} | {network} | {battery}")
 }
@@ -162,7 +162,7 @@ fn app_name(window: &Window) -> String {
     match (program, &window.app_id) {
         (Some("ApplicationFrameHost.exe") | None, Some(id)) => id.clone(),
         (Some(program), _) => program.into(),
-        (None, None) => format!("processus {}", window.process),
+        (None, None) => format!("process {}", window.process),
     }
 }
 
@@ -173,7 +173,7 @@ fn run(command: Command) -> Result<(), String> {
             let version = azos_windows::system::version().map_err(|e| e.message())?;
             println!("{version}");
             if !version.is_supported() {
-                println!("AzOS demande Windows 11.");
+                println!("AzOS needs Windows 11.");
             }
         }
         Command::Windows => {
@@ -202,8 +202,8 @@ fn run(command: Command) -> Result<(), String> {
             let icon = app_icon(&of, 256)
                 .or_else(|_| program_icon(&of, 256))
                 .map_err(|e| e.message())?;
-            save(&icon, &file).map_err(|e| format!("{file} : {e}"))?;
-            println!("{file} : {} × {}", icon.width, icon.height);
+            save(&icon, &file).map_err(|e| format!("{file}: {e}"))?;
+            println!("{file}: {} × {}", icon.width, icon.height);
         }
         Command::Status => println!("{}", status_line(&azos_windows::status::read())),
         Command::WatchStatus => {
@@ -225,9 +225,9 @@ fn run(command: Command) -> Result<(), String> {
             })
             .map_err(|e| e.message())?;
             for result in given {
-                result.map_err(|e| format!("Windows refuse {shortcut} : {}", e.message()))?;
+                result.map_err(|e| format!("Windows refuses {shortcut}: {}", e.message()))?;
             }
-            println!("J'écoute {shortcut}.");
+            println!("Listening to {shortcut}.");
             for () in presses {
                 println!("{shortcut}");
             }
@@ -250,7 +250,7 @@ fn save(icon: &azos_core::apps::Icon, file: &str) -> Result<(), Box<dyn std::err
 
 #[cfg(not(windows))]
 fn run(_: Command) -> Result<(), String> {
-    Err("azos-sonde ne marche que sur Windows".into())
+    Err("azos-probe only works on Windows".into())
 }
 
 #[cfg(test)]
@@ -265,13 +265,13 @@ mod tests {
 
     #[test]
     fn reads_the_commands() {
-        assert_eq!(parse(&words("systeme")), Ok(Command::System));
+        assert_eq!(parse(&words("system")), Ok(Command::System));
         assert_eq!(
-            parse(&words("lancer Chrome")),
+            parse(&words("launch Chrome")),
             Ok(Command::Launch("Chrome".into()))
         );
         assert_eq!(
-            parse(&words("icone Chrome c.png")),
+            parse(&words("icon Chrome c.png")),
             Ok(Command::Icon {
                 of: "Chrome".into(),
                 file: "c.png".into()
@@ -279,11 +279,11 @@ mod tests {
         );
         assert_eq!(parse(&words("volume 30")), Ok(Command::Volume(30)));
         assert!(parse(&words("volume 130")).is_err());
-        assert!(parse(&words("raccourci Ctrl+Alt+Espace")).is_ok());
-        assert!(parse(&words("raccourci A")).is_err());
-        assert!(parse(&words("lancer")).is_err());
+        assert!(parse(&words("shortcut Ctrl+Alt+Space")).is_ok());
+        assert!(parse(&words("shortcut A")).is_err());
+        assert!(parse(&words("launch")).is_err());
         assert_eq!(parse(&words("")), Ok(Command::Help));
-        assert!(parse(&words("systeme encore")).is_err());
+        assert!(parse(&words("system again")).is_err());
     }
 
     fn window(id: isize, program: &str, title: &str) -> Window {
@@ -302,7 +302,7 @@ mod tests {
         let mut list = WindowList::default();
         let small = Window {
             minimized: true,
-            ..window(3, r"C:\Windows\notepad.exe", "Courses")
+            ..window(3, r"C:\Windows\notepad.exe", "Groceries")
         };
         list.update(Snapshot {
             windows: vec![
@@ -314,13 +314,13 @@ mod tests {
         });
         assert_eq!(
             by_app(&list),
-            "notepad.exe\n    Notes\n    Courses (réduite)\nchrome.exe\n  * Veka\n"
+            "notepad.exe\n    Notes\n    Groceries (minimized)\nchrome.exe\n  * Veka\n"
         );
     }
 
     #[test]
     fn names_a_store_app_by_its_identity() {
-        let mut calculator = window(1, r"C:\Windows\System32\ApplicationFrameHost.exe", "Calculatrice");
+        let mut calculator = window(1, r"C:\Windows\System32\ApplicationFrameHost.exe", "Calculator");
         calculator.app_id = Some("Microsoft.WindowsCalculator!App".into());
         assert_eq!(app_name(&calculator), "Microsoft.WindowsCalculator!App");
     }
