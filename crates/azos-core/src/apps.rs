@@ -1,0 +1,155 @@
+//! The installed apps and their icons.
+
+use crate::windows::Window;
+
+/// An app of the Start menu: a desktop program or a Store app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct App {
+    /// What Windows calls it (`AppUserModelID`): it starts the app and gives its icon.
+    pub id: String,
+    pub name: String,
+    /// The path of its program; Store apps have none.
+    pub program: Option<String>,
+}
+
+/// The apps to show, by name. The Start menu also holds links to web pages: they are not apps.
+pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
+    apps.retain(|app| {
+        let id = app.id.to_lowercase();
+        !app.name.trim().is_empty() && !id.starts_with("http://") && !id.starts_with("https://")
+    });
+    apps.sort_by_cached_key(|app| (app.name.to_lowercase(), app.id.clone()));
+    apps.dedup_by(|a, b| a.id == b.id);
+    apps
+}
+
+/// The app a window belongs to: by its identity, or else by its program.
+pub fn app_of<'a>(apps: &'a [App], window: &Window) -> Option<&'a App> {
+    let same = |a: &str, b: &str| a.to_lowercase() == b.to_lowercase();
+    let by_id = window
+        .app_id
+        .as_deref()
+        .and_then(|id| apps.iter().find(|app| same(&app.id, id)));
+    by_id.or_else(|| {
+        let program = window.program.as_deref()?;
+        apps.iter()
+            .find(|app| app.program.as_deref().is_some_and(|p| same(p, program)))
+    })
+}
+
+/// A picture: RGBA, 8 bits, alpha not premultiplied, rows from the top. What Veka's `Image::from_rgba` takes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Icon {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+}
+
+impl std::fmt::Debug for Icon {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Icon({}×{})", self.width, self.height)
+    }
+}
+
+impl Icon {
+    /// From the pixels of a Windows bitmap: BGRA, premultiplied by alpha.
+    pub fn from_premultiplied_bgra(width: u32, height: u32, mut pixels: Vec<u8>) -> Icon {
+        // Old icons leave the alpha empty: they are opaque, not invisible.
+        let opaque = pixels.chunks_exact(4).all(|p| p[3] == 0);
+        for p in pixels.chunks_exact_mut(4) {
+            p.swap(0, 2);
+            match p[3] {
+                _ if opaque => p[3] = 255,
+                0 => p[..3].fill(0),
+                alpha => {
+                    for c in &mut p[..3] {
+                        let straight = (u32::from(*c) * 255 + u32::from(alpha) / 2) / u32::from(alpha);
+                        *c = straight.min(255) as u8;
+                    }
+                }
+            }
+        }
+        Icon {
+            width,
+            height,
+            rgba: pixels,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::windows::WindowId;
+
+    fn app(id: &str, name: &str, program: Option<&str>) -> App {
+        App {
+            id: id.into(),
+            name: name.into(),
+            program: program.map(Into::into),
+        }
+    }
+
+    fn window(app_id: Option<&str>, program: Option<&str>) -> Window {
+        Window {
+            id: WindowId(1),
+            title: "window".into(),
+            process: 1,
+            program: program.map(Into::into),
+            app_id: app_id.map(Into::into),
+            minimized: false,
+        }
+    }
+
+    #[test]
+    fn sorts_apps_and_leaves_web_links_out() {
+        let apps = tidy(vec![
+            app("b", "veka", None),
+            app("https://example.com/help", "Help", None),
+            app("a", "Chrome", None),
+            app("a", "Chrome", None),
+            app("c", " ", None),
+        ]);
+        assert_eq!(
+            apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
+            ["Chrome", "veka"]
+        );
+    }
+
+    #[test]
+    fn finds_the_app_of_a_window() {
+        let apps = [
+            app("Chrome", "Google Chrome", Some(r"C:\Chrome\chrome.exe")),
+            app("Store!App", "Calculator", None),
+        ];
+        let name = |w: Window| app_of(&apps, &w).map(|a| a.name.as_str());
+        assert_eq!(
+            name(window(Some("store!app"), Some(r"C:\host.exe"))),
+            Some("Calculator")
+        );
+        assert_eq!(
+            name(window(None, Some(r"c:\chrome\CHROME.exe"))),
+            Some("Google Chrome")
+        );
+        // A profile of Chrome gives an identity of its own.
+        assert_eq!(
+            name(window(Some("Chrome.Profile1"), Some(r"C:\Chrome\chrome.exe"))),
+            Some("Google Chrome")
+        );
+        assert_eq!(name(window(None, Some(r"C:\other.exe"))), None);
+        assert_eq!(name(window(None, None)), None);
+    }
+
+    #[test]
+    fn converts_the_pixels_of_windows() {
+        // Half transparent red, then nothing.
+        let icon = Icon::from_premultiplied_bgra(2, 1, vec![0, 0, 128, 128, 9, 9, 9, 0]);
+        assert_eq!(icon.rgba, [255, 0, 0, 128, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn an_icon_without_alpha_is_opaque() {
+        let icon = Icon::from_premultiplied_bgra(1, 1, vec![1, 2, 3, 0]);
+        assert_eq!(icon.rgba, [3, 2, 1, 255]);
+    }
+}

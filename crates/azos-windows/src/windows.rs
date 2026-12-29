@@ -8,7 +8,6 @@ use std::thread::JoinHandle;
 use azos_core::windows::{Snapshot, Window, WindowChange, WindowId, WindowList, WindowTraits};
 use windows::Win32::Foundation::{CloseHandle, E_ABORT, HWND, LPARAM, PROPERTYKEY, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
@@ -27,6 +26,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
 
+use crate::com::Com;
+
 /// `PKEY_AppUserModel_ID`.
 const APP_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
@@ -42,25 +43,6 @@ fn hwnd(id: WindowId) -> HWND {
 
 fn id(hwnd: HWND) -> WindowId {
     WindowId(hwnd.0 as isize)
-}
-
-/// COM on this thread, for the time it lives. The identity of an app is read through it.
-struct Com(bool);
-
-impl Com {
-    fn new() -> Self {
-        // SAFETY: undone in `drop`, on the same thread (`Com` stays in one function).
-        Com(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
-    }
-}
-
-impl Drop for Com {
-    fn drop(&mut self) {
-        if self.0 {
-            // SAFETY: the matching `CoInitializeEx` succeeded on this thread.
-            unsafe { CoUninitialize() };
-        }
-    }
 }
 
 /// The windows a dock shows, the front one first.

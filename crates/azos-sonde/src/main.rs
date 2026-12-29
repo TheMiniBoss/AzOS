@@ -5,11 +5,15 @@ use std::process::ExitCode;
 use azos_core::windows::{Window, WindowChange, WindowList};
 
 const HELP: &str = "\
-azos-sonde : ce que le socle d'AzOS voit de Windows. Ne modifie rien.
+azos-sonde : ce que le socle d'AzOS voit de Windows. Ne modifie rien dans Windows.
 
   azos-sonde systeme     la version de Windows
   azos-sonde fenetres    les fenêtres ouvertes, par application
   azos-sonde suivre      les mêmes, puis chaque changement en direct (Ctrl+C pour arrêter)
+  azos-sonde applis      les applications installées et leur identité
+  azos-sonde lancer ID   lance l'application qui a cette identité
+  azos-sonde icone ID FICHIER.png
+                         enregistre l'icône d'une application (ou d'un programme, par son chemin)
   azos-sonde aide        cette aide";
 
 #[derive(Debug, PartialEq, Eq)]
@@ -17,6 +21,9 @@ enum Command {
     System,
     Windows,
     Watch,
+    Apps,
+    Launch(String),
+    Icon { of: String, file: String },
     Help,
 }
 
@@ -25,6 +32,12 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["systeme"] => Ok(Command::System),
         ["fenetres"] => Ok(Command::Windows),
         ["suivre"] => Ok(Command::Watch),
+        ["applis"] => Ok(Command::Apps),
+        ["lancer", id] => Ok(Command::Launch(id.into())),
+        ["icone", of, file] => Ok(Command::Icon {
+            of: of.into(),
+            file: file.into(),
+        }),
         [] | ["aide" | "--help" | "-h"] => Ok(Command::Help),
         _ => Err(format!("commande inconnue : {}", args.join(" "))),
     }
@@ -122,8 +135,33 @@ fn run(command: Command) -> Result<(), String> {
                 println!("{}", line(&change));
             }
         }
+        Command::Apps => {
+            for app in azos_windows::apps::installed().map_err(|e| e.message())? {
+                println!("{}\n    {}", app.name, app.id);
+            }
+        }
+        Command::Launch(id) => azos_windows::apps::launch(&id).map_err(|e| e.message())?,
+        Command::Icon { of, file } => {
+            use azos_windows::apps::{app_icon, program_icon};
+            let icon = app_icon(&of, 256)
+                .or_else(|_| program_icon(&of, 256))
+                .map_err(|e| e.message())?;
+            save(&icon, &file).map_err(|e| format!("{file} : {e}"))?;
+            println!("{file} : {} × {}", icon.width, icon.height);
+        }
         Command::Help => {}
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn save(icon: &azos_core::apps::Icon, file: &str) -> Result<(), Box<dyn std::error::Error>> {
+    // An existing file is kept.
+    let file = std::fs::File::create_new(file)?;
+    let mut encoder = png::Encoder::new(file, icon.width, icon.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(&icon.rgba)?;
     Ok(())
 }
 
@@ -145,6 +183,18 @@ mod tests {
     #[test]
     fn reads_the_commands() {
         assert_eq!(parse(&words("systeme")), Ok(Command::System));
+        assert_eq!(
+            parse(&words("lancer Chrome")),
+            Ok(Command::Launch("Chrome".into()))
+        );
+        assert_eq!(
+            parse(&words("icone Chrome c.png")),
+            Ok(Command::Icon {
+                of: "Chrome".into(),
+                file: "c.png".into()
+            })
+        );
+        assert!(parse(&words("lancer")).is_err());
         assert_eq!(parse(&words("")), Ok(Command::Help));
         assert!(parse(&words("systeme encore")).is_err());
     }
