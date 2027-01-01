@@ -15,6 +15,13 @@ function Save-Screen($file) {
     $picture = New-Object System.Drawing.Bitmap $size.Width, $size.Height
     [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($size.Location, [System.Drawing.Point]::Empty, $size.Size)
     $picture.Save((Join-Path (Resolve-Path target) $file))
+    # Also in the log, small, for whoever reads the run without its artifacts.
+    $bytes = New-Object System.IO.MemoryStream
+    $picture.Save($bytes, [System.Drawing.Imaging.ImageFormat]::Jpeg)
+    $text = [Convert]::ToBase64String($bytes.ToArray())
+    Write-Host "::group::$file"
+    for ($i = 0; $i -lt $text.Length; $i += 4000) { Write-Host "jpg:$($text.Substring($i, [Math]::Min(4000, $text.Length - $i)))" }
+    Write-Host '::endgroup::'
 }
 
 function Click($x, $y) {
