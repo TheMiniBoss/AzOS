@@ -137,23 +137,13 @@ pub fn behind_panel(rank: usize) -> Option<Behind> {
     Some((picture, place::of(rank)?.screen.frame))
 }
 
-/// White pages with a few lines.
-pub fn follow_pictures(windows: Vec<WindowId>, _: usize) {
-    on_main(move |desktop| {
-        for id in windows {
-            let line = |x: i32, y: i32| {
-                y > 40 && y % 24 < 8 && x > 24 && x < 300 - (y / 24 * 37 + id.0 as i32 * 40) % 140
-            };
-            let page = picture(416, 248, |x, y| match (y < 28, line(x, y)) {
-                (true, _) => [60, 110 + 30 * id.0 as u8, 220, 255],
-                (_, true) => [170, 176, 190, 255],
-                _ => [250, 250, 252, 255],
-            });
-            if let Some(page) = image(page) {
-                desktop.update(|d| d.pictures.insert(id, page));
-            }
-        }
-    });
+pub fn show_live(_: WindowId, _: usize, _: Rect) {}
+
+pub fn keep_live(_: &[WindowId]) {}
+
+/// Veka captures nothing here.
+pub fn is_live(_: &Screen) -> bool {
+    false
 }
 
 pub fn close_outside() {}

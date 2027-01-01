@@ -8,7 +8,7 @@ use veka::graphics::CornerRadii;
 use veka::prelude::*;
 use veka::ui::views::{KeyPressResult, stack};
 
-use crate::desktop::{Behind, Desktop, Panel, pin, show, show_taskbar, toggle, use_win_key};
+use crate::desktop::{Desktop, Panel, Under, pin, show, show_taskbar, toggle, use_win_key};
 use crate::system::{self, Power};
 use crate::theme::Style;
 use crate::{place, preview, theme};
@@ -22,7 +22,10 @@ fn fill() -> Flex {
 }
 
 /// The root of a window: its theme, and what its matter bends.
-fn root(content: Element, behind: Option<Behind>) -> Element {
+fn root(content: Element, under: Under) -> Element {
+    let Under::Picture(behind) = under else {
+        return content.theme(theme::theme());
+    };
     thread_local!(static NOTHING: ImageData = ImageData::from_rgba(1, 1, vec![0; 4]).expect("one pixel"));
     // Always there, so that the views stay the same ones when the picture comes.
     let (picture, frame) = behind.unwrap_or_else(|| (NOTHING.with(Clone::clone), Rect::default()));
@@ -55,14 +58,16 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
                 let window = d.windows.windows().iter().find(|w| Some(w.id) == i.active);
                 (i.name, window.map(|w| w.title.clone()).unwrap_or_default())
             });
-            (d.status, d.clock.to_string(), active, d.open, d.wallpaper(rank))
+            (d.status, d.clock.to_string(), active, d.open, d.under(rank))
         });
         let (name, mut title) = active.unwrap_or_else(|| ("AzOS".into(), String::new()));
         let mut first = Vec::new();
         if theme::style() == Style::Glass {
             title.clear();
             let opener = desktop.clone();
-            let mark = mark(18.0).padding_hv(Spacing::Xs, 0.0).frame_flex(Flex::new(), fill());
+            let mark = mark(18.0)
+                .padding_hv(Spacing::Xs, 0.0)
+                .frame_flex(Flex::new(), fill());
             let on = open == Some((Panel::Start, rank));
             let start = plain(mark, on, 8.0, move || toggle(&opener, Panel::Start, rank));
             first.push(start.accessibility_label("Start"));
@@ -76,7 +81,7 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
         ]
         .font(Font::Footnote)
         .padding_insets(Insets {
-            leading: 14.0,
+            leading: if theme::style() == Style::Glass { 6.0 } else { 14.0 },
             trailing: 4.0,
             top: 3.0,
             bottom: 3.0,
@@ -157,7 +162,7 @@ pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
             (
                 items.collect::<Vec<_>>(),
                 d.open,
-                d.wallpaper(rank),
+                d.under(rank),
                 d.status,
                 d.clock,
             )
@@ -422,7 +427,7 @@ pub fn previews(desktop: Shared<Desktop>) -> Element {
                 .map(|id| {
                     let window = d.windows.windows().iter().find(|w| w.id == id);
                     let title = window.map(|w| w.title.clone()).unwrap_or_default();
-                    (id, title, d.pictures.get(&id).cloned(), icon.clone())
+                    (id, shown.icon.rank, title, icon.clone())
                 });
             (cards.collect(), shown.behind.clone())
         });
@@ -433,22 +438,19 @@ pub fn previews(desktop: Shared<Desktop>) -> Element {
         let panel = theme::panel(content.frame_flex(fill(), fill()))
             .on_hover(move |on| preview::hold(&held, on))
             .on_change(count, move || preview::fit(&fitted));
-        root(panel, behind)
+        root(panel, Under::Picture(behind))
     })
 }
 
-type Card = (WindowId, String, Option<ImageData>, Option<ImageData>);
+/// A window, the screen of the previews, its title and the icon of its app.
+type Card = (WindowId, usize, String, Option<ImageData>);
 
-fn card(desktop: &Shared<Desktop>, (id, title, picture, icon): Card) -> Element {
+fn card(desktop: &Shared<Desktop>, (id, rank, title, icon): Card) -> Element {
     let Size { width, height } = theme::PREVIEW;
-    let inside = match picture {
-        Some(picture) => Image(picture)
-            .resizable()
-            .scaled_to_fit()
-            .mask(RoundedRectangle(6.0).fill(Color::White))
-            .frame(width - 12.0, height - 12.0),
-        None => icon_view(icon, &title, 48.0).frame(width - 12.0, height - 12.0),
-    };
+    // The icon shows until Windows lays the window over it.
+    let inside = icon_view(icon, &title, 48.0)
+        .frame(width - 12.0, height - 12.0)
+        .on_geometry_change(move |room| system::show_live(id, rank, room));
     let desktop = desktop.clone();
     let open = plain(inside.frame(width, height), false, 12.0, move || {
         preview::close(&desktop);
@@ -551,7 +553,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
             typed.set(String::new());
             focused.set(true);
         });
-        root(fresh, behind)
+        root(fresh, Under::Picture(behind))
     })
 }
 
@@ -676,7 +678,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
             show(&close, None);
             KeyPressResult::Handled
         });
-        root(panel, behind)
+        root(panel, Under::Picture(behind))
     })
 }
 

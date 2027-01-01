@@ -8,9 +8,9 @@ use std::sync::{Mutex, MutexGuard};
 
 use azos_core::edge::Edge;
 use veka::prelude::*;
-use veka::ui::window::dismiss_window_id;
+use veka::ui::window::{capture_behind_window, dismiss_window_id};
 
-use crate::desktop::{on_main, show};
+use crate::desktop::{Desktop, on_main, show};
 use crate::{preview, system, theme};
 
 /// Each window is declared at launch: the screens after these stay as they are.
@@ -116,4 +116,15 @@ pub fn update(screens: &[Screen]) {
         });
     }
     system::uncover();
+    on_main(capture);
+}
+
+/// Veka captures what is under the bars and the Docks where the wallpaper is live.
+pub fn capture(desktop: &Shared<Desktop>) {
+    for (rank, place) in all().into_iter().enumerate() {
+        let live = desktop.with(|d| d.live.contains(&place.screen.id));
+        for name in [bar(rank), dock(rank)] {
+            capture_behind_window(name, live);
+        }
+    }
 }
