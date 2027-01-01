@@ -1766,8 +1766,8 @@ checksum = "d565c3f46bc4b62bdbff868a5e8625e36af4ec6e6f1d95e4a0a224166335fdb7"
 
 [[package]]
 name = "veka"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-app",
  "veka-charts",
@@ -1781,8 +1781,8 @@ dependencies = [
 
 [[package]]
 name = "veka-anima"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-colora",
  "veka-foundation",
@@ -1790,8 +1790,8 @@ dependencies = [
 
 [[package]]
 name = "veka-app"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "libloading",
  "parley",
@@ -1819,8 +1819,8 @@ dependencies = [
 
 [[package]]
 name = "veka-charts"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-anima",
  "veka-colora",
@@ -1832,21 +1832,21 @@ dependencies = [
 
 [[package]]
 name = "veka-colora"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-foundation",
 ]
 
 [[package]]
 name = "veka-foundation"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 
 [[package]]
 name = "veka-graphics"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "lyon_tessellation",
  "png",
@@ -1857,8 +1857,8 @@ dependencies = [
 
 [[package]]
 name = "veka-lang"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "serde_json",
  "smallvec",
@@ -1871,8 +1871,8 @@ dependencies = [
 
 [[package]]
 name = "veka-pdf"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "miniz_oxide 0.8.9",
  "swash",
@@ -1883,8 +1883,8 @@ dependencies = [
 
 [[package]]
 name = "veka-platform"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "accesskit",
  "raw-window-handle",
@@ -1893,8 +1893,8 @@ dependencies = [
 
 [[package]]
 name = "veka-platform-macos"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -1908,8 +1908,8 @@ dependencies = [
 
 [[package]]
 name = "veka-platform-windows"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -1922,13 +1922,13 @@ dependencies = [
 
 [[package]]
 name = "veka-plugin"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 
 [[package]]
 name = "veka-project"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "sha2",
  "toml",
@@ -1941,16 +1941,16 @@ dependencies = [
 
 [[package]]
 name = "veka-render"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-graphics",
 ]
 
 [[package]]
 name = "veka-render-wgpu"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "ash",
  "bytemuck",
@@ -1971,8 +1971,8 @@ dependencies = [
 
 [[package]]
 name = "veka-symbols"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-foundation",
  "veka-graphics",
@@ -1980,8 +1980,8 @@ dependencies = [
 
 [[package]]
 name = "veka-system"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "veka-graphics",
  "veka-lang",
@@ -1990,8 +1990,8 @@ dependencies = [
 
 [[package]]
 name = "veka-text"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "parley",
  "veka-foundation",
@@ -2000,8 +2000,8 @@ dependencies = [
 
 [[package]]
 name = "veka-ui"
-version = "0.127.8"
-source = "git+https://github.com/TheMiniBoss/Veka?rev=169328dd03c286c74425eaaf9c905e61c128adec#169328dd03c286c74425eaaf9c905e61c128adec"
+version = "0.127.9"
+source = "git+https://github.com/TheMiniBoss/Veka?tag=v0.127.9-270101.3#68334d452834a44276d6fc129dbeffc0b91993da"
 dependencies = [
  "accesskit",
  "pulldown-cmark",

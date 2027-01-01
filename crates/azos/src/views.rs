@@ -175,15 +175,12 @@ fn mark(side: f32) -> Element {
         }
     });
     let colors = [0x35C8FF, 0x2F7BFF, 0x8A4DFF].map(Color::hex);
-    waves
-        .frame(side, side)
-        .allows_hit_testing(false)
-        .background_shape(
-            LinearGradient::new(colors)
-                .from(UnitPoint::TOP_LEADING)
-                .to(UnitPoint::BOTTOM_TRAILING),
-            Shape::RoundedRectangle(CornerRadii::all(side * 0.26)),
-        )
+    waves.frame(side, side).background_shape(
+        LinearGradient::new(colors)
+            .from(UnitPoint::TOP_LEADING)
+            .to(UnitPoint::BOTTOM_TRAILING),
+        Shape::RoundedRectangle(CornerRadii::all(side * 0.26)),
+    )
 }
 
 /// What is under an icon.
