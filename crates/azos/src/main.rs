@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
+mod place;
 mod preview;
 #[cfg_attr(windows, path = "system.rs")]
 #[cfg_attr(not(windows), path = "sample.rs")]
@@ -26,16 +27,36 @@ fn shell(id: &str, title: &str, size: Size) -> Window {
         .in_task_switcher(false)
 }
 
+/// Declares the bar and the Dock of a screen other than the main one. They open when it is there.
+fn on_screen(app: App, desktop: &Shared<Desktop>, rank: usize) -> App {
+    let (bar, dock) = (desktop.clone(), desktop.clone());
+    let window = |id: String, what: &str, height| {
+        let title = format!("AzOS {what} {}", rank + 1);
+        shell(&id, &title, Size::new(1280.0, height)).activates(false)
+    };
+    app.window_group(
+        place::bar(rank),
+        window(place::bar(rank), "bar", theme::BAR),
+        move || views::bar(bar.clone(), rank).on_appear(|| place::update(&screens())),
+    )
+    .window_group(
+        place::dock(rank),
+        window(place::dock(rank), "Dock", theme::DOCK),
+        move || views::dock(dock.clone(), rank).on_appear(|| place::update(&screens())),
+    )
+}
+
 fn main() {
     let desktop = Shared::new(Desktop::default());
     let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
-    let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop);
+    let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop.clone());
+    let others = desktop;
     let width = screens()
         .iter()
         .find(|s| s.primary)
         .map_or(1280.0, |s| s.frame.width());
 
-    let result = App::new()
+    let app = App::new()
         .app_id("AzOS")
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -44,12 +65,12 @@ fn main() {
             shell("bar", "AzOS bar", Size::new(width, theme::BAR)).activates(false),
             move || {
                 let started = started.clone();
-                views::bar(bar.clone()).on_appear(move || system::start(&started))
+                views::bar(bar.clone(), 0).on_appear(move || system::start(&started))
             },
         )
         .window_with(
             shell("dock", "AzOS Dock", Size::new(width, theme::DOCK)).activates(false),
-            move || views::dock(dock.clone()).on_appear(|| system::place(&screens())),
+            move || views::dock(dock.clone(), 0).on_appear(|| place::update(&screens())),
         )
         .window_with(
             shell(Panel::Start.window(), "AzOS start", theme::START).visible(false),
@@ -65,7 +86,9 @@ fn main() {
                 .visible(false),
             move || views::previews(previews.clone()),
         )
-        .on_screens_change(system::place)
+        .on_screens_change(place::update);
+    let result = (1..place::MOST)
+        .fold(app, |app, rank| on_screen(app, &others, rank))
         .run();
     system::stop();
     if let Err(e) = result {

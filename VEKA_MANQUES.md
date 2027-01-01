@@ -74,3 +74,9 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Why**: a button whose picture is drawn, such as the mark of AzOS in the Dock.
 - **Example**: `ButtonWith(Canvas(|cx, size| …).frame(44, 44), action)` runs `action`.
 - **Urgency**: not blocking (`.allows_hit_testing(false)` on the canvas).
+
+### [ ] 12. Open a window for a value
+- **What is missing**: `window_group` declares one window under one fixed name. The same window cannot open several times, each with its own value, as SwiftUI's `WindowGroup(for:)` and `openWindow(value:)` do. Seen in 0.127.9.
+- **Why**: one bar and one Dock on each screen, without knowing at launch how many screens there will be. AzOS declares them for 8 screens; the ones after that stay without a bar.
+- **Example**: `.window_group_for("bar", desc, |screen: &String| bar(screen))`, then `open_window_for("bar", &screen.id)`
+- **Urgency**: not blocking (only from a ninth screen).

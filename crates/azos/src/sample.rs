@@ -3,14 +3,13 @@
 use azos_core::apps::{App, Icon};
 use azos_core::clock::Clock;
 use azos_core::dock::Click;
+use azos_core::edge::Edge;
 use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
-use crate::desktop::{
-    Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key,
-};
-use crate::{preview, theme};
+use crate::desktop::{Behind, Desktop, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key};
+use crate::place;
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -74,7 +73,6 @@ pub fn start(desktop: &Shared<Desktop>) {
         ]));
         d.win_key = saved_win_key();
         d.taskbar = Some(saved_taskbar());
-        d.wallpaper = behind_panel();
         d.clock = Clock {
             weekday: 5,
             day: 1,
@@ -126,7 +124,7 @@ fn picture(width: i32, height: i32, pixel: impl Fn(i32, i32) -> [u8; 4]) -> Icon
 }
 
 /// The picture named by `AZOS_WALLPAPER`, or plain colors.
-pub fn behind_panel() -> Option<Behind> {
+pub fn behind_panel(rank: usize) -> Option<Behind> {
     let named = std::env::var_os("AZOS_WALLPAPER").and_then(|path| std::fs::read(path).ok());
     let plain = || {
         image(picture(64, 40, |x, y| {
@@ -136,12 +134,11 @@ pub fn behind_panel() -> Option<Behind> {
     let picture = named
         .and_then(|bytes| ImageData::decode(&bytes).ok())
         .or_else(plain)?;
-    let frame = screens().iter().find(|s| s.primary).map(|s| s.frame);
-    Some((picture, frame.unwrap_or(Rect::new(0.0, 0.0, 1280.0, 800.0))))
+    Some((picture, place::of(rank)?.screen.frame))
 }
 
 /// White pages with a few lines.
-pub fn follow_pictures(windows: Vec<WindowId>) {
+pub fn follow_pictures(windows: Vec<WindowId>, _: usize) {
     on_main(move |desktop| {
         for id in windows {
             let line = |x: i32, y: i32| {
@@ -169,18 +166,29 @@ pub fn replace_taskbar(on: bool) {
     println!("taskbar: {}", !on);
 }
 
-pub fn place(screens: &[Screen]) {
-    if let Some(s) = screens.iter().find(|s| s.primary) {
-        let f = s.frame;
-        let dock = f.max_y() - theme::DOCK;
-        let free = Rect::new(f.x(), f.y() + theme::BAR, f.width(), dock - f.y() - theme::BAR);
-        preview::set_free(free);
-        set_window_frame_on("bar", s, Rect::new(f.x(), f.y(), f.width(), theme::BAR));
-        set_window_frame_on("dock", s, Rect::new(f.x(), dock, f.width(), theme::DOCK));
-        set_window_frame_on(Panel::Start.window(), s, theme::start_frame(free));
-        set_window_frame_on(Panel::Quick.window(), s, theme::quick_frame(free));
-    }
+/// Gives the place of the window.
+pub fn put(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
+    let f = screen.frame;
+    let y = match edge {
+        Edge::Top => f.y(),
+        Edge::Bottom => f.max_y() - height,
+    };
+    let frame = Rect::new(f.x(), y, f.width(), height);
+    set_window_frame_on(name, screen, frame);
+    on_main(|desktop| {
+        desktop.update(|d| {
+            for (rank, place) in place::all().into_iter().enumerate() {
+                d.wallpapers
+                    .extend(behind_panel(rank).map(|b| (place.screen.id, b)));
+            }
+        })
+    });
+    frame
 }
+
+pub fn release(_: &str) {}
+
+pub fn uncover() {}
 
 pub enum Power {
     Lock,

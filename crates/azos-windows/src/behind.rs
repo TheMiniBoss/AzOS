@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use azos_core::apps::Icon;
 use azos_core::edge::Area;
 use azos_core::wallpaper::{Fit, place};
-use windows::Win32::Foundation::{COLORREF, E_FAIL, GENERIC_READ, RECT};
+use windows::Win32::Foundation::{COLORREF, E_FAIL, GENERIC_READ};
 use windows::Win32::Graphics::Gdi::{
     CAPTUREBLT, GetDC, HALFTONE, ReleaseDC, SRCCOPY, SetStretchBltMode, StretchBlt,
 };
@@ -15,7 +15,10 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::System::Com::{CLSCTX_ALL, CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::UI::Shell::{
-    DWPOS_CENTER, DWPOS_FIT, DWPOS_STRETCH, DWPOS_TILE, DesktopWallpaper, IDesktopWallpaper,
+    DWPOS_CENTER, DWPOS_FIT, DWPOS_SPAN, DWPOS_STRETCH, DWPOS_TILE, DesktopWallpaper, IDesktopWallpaper,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
 };
 use windows::core::{Error, HSTRING, PWSTR, Result};
 
@@ -25,7 +28,7 @@ use crate::com::Com;
 /// Enough under a blur, whatever the screen.
 const WIDTH: f64 = 1280.0;
 
-/// What Windows shows on the main screen. Equal as long as the picture stays the same.
+/// What Windows shows on a screen. Equal as long as the picture stays the same.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Wallpaper {
     /// Empty: only the color.
@@ -33,11 +36,14 @@ pub struct Wallpaper {
     /// The same path can receive another picture.
     modified: Option<SystemTime>,
     fit: Fit,
+    /// For a picture across all the screens: where they begin from this one, and their size together.
+    across: Option<(i32, i32, u32, u32)>,
     color: [u8; 3],
 }
 
 impl Wallpaper {
-    pub fn now() -> Result<Wallpaper> {
+    /// `area` is the one of the screen.
+    pub fn now(area: Area) -> Result<Wallpaper> {
         let _com = Com::new();
         // SAFETY: COM calls on this thread; the texts given are freed by `text`.
         unsafe {
@@ -46,23 +52,35 @@ impl Wallpaper {
             for i in 0..desktop.GetMonitorDevicePathCount()? {
                 let screen = HSTRING::from(text(desktop.GetMonitorDevicePathAt(i)?));
                 // A screen that is unplugged has no place.
-                let Ok(RECT { left: 0, top: 0, .. }) = desktop.GetMonitorRECT(&screen) else {
+                let place = desktop.GetMonitorRECT(&screen);
+                if !place.is_ok_and(|p| (p.left, p.top) == (area.left, area.top)) {
                     continue;
-                };
+                }
                 path = desktop.GetWallpaper(&screen).map(|p| text(p)).unwrap_or_default();
             }
             let COLORREF(color) = desktop.GetBackgroundColor()?;
+            let position = desktop.GetPosition()?;
+            let across = (position == DWPOS_SPAN).then(|| {
+                let [x, y, w, h] = [
+                    SM_XVIRTUALSCREEN,
+                    SM_YVIRTUALSCREEN,
+                    SM_CXVIRTUALSCREEN,
+                    SM_CYVIRTUALSCREEN,
+                ]
+                .map(|m| GetSystemMetrics(m));
+                (x - area.left, y - area.top, w as u32, h as u32)
+            });
             Ok(Wallpaper {
                 modified: std::fs::metadata(&path).and_then(|m| m.modified()).ok(),
                 path,
-                fit: match desktop.GetPosition()? {
+                fit: match position {
                     DWPOS_CENTER => Fit::Center,
                     DWPOS_TILE => Fit::Tile,
                     DWPOS_STRETCH => Fit::Stretch,
                     DWPOS_FIT => Fit::Whole,
-                    // Across several screens, it is not followed: the main one is filled.
                     _ => Fit::Fill,
                 },
+                across,
                 color: [color as u8, (color >> 8) as u8, (color >> 16) as u8],
             })
         }
@@ -117,7 +135,9 @@ impl Wallpaper {
             let frame = file.GetFrame(0)?;
             let (mut w, mut h) = (0, 0);
             frame.GetSize(&mut w, &mut h)?;
-            let (x, y, w, h) = place(self.fit, (w, h), screen);
+            let (left, top, across, down) = self.across.unwrap_or((0, 0, screen.0, screen.1));
+            let (x, y, w, h) = place(self.fit, (w, h), (across, down));
+            let (x, y) = (x + left, y + top);
             let (width, height) = (small(w), small(h));
             let scaled = factory.CreateBitmapScaler()?;
             scaled.Initialize(&frame, width, height, WICBitmapInterpolationModeFant)?;
@@ -187,7 +207,13 @@ mod tests {
 
     #[test]
     fn reads_the_wallpaper_at_the_size_of_the_screen() {
-        let picture = Wallpaper::now().unwrap().picture((1920, 1080)).unwrap();
+        let area = Area {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1080,
+        };
+        let picture = Wallpaper::now(area).unwrap().picture((1920, 1080)).unwrap();
         assert_eq!((picture.width, picture.height), (1280, 720));
         assert_eq!(picture.rgba.len(), 1280 * 720 * 4);
         assert!(picture.rgba.chunks_exact(4).all(|p| p[3] == 255));
@@ -203,15 +229,22 @@ mod tests {
         file.extend([0, 0, 0, 255, 255, 255, 0, 0]);
         let path = std::env::temp_dir().join(format!("azos-{}.bmp", std::process::id()));
         std::fs::write(&path, file).unwrap();
-        let wallpaper = Wallpaper {
+        let mut wallpaper = Wallpaper {
             path: path.to_string_lossy().into_owned(),
             modified: None,
             fit: Fit::Center,
+            across: None,
             color: [10, 20, 30],
         };
         let picture = wallpaper.picture((4, 1)).unwrap();
+        let seen = |p: Icon| -> Vec<_> { p.rgba.chunks_exact(4).map(|p| p[..3].to_vec()).collect() };
+        assert_eq!(
+            seen(picture),
+            [[10, 20, 30], [0, 0, 0], [255, 255, 255], [10, 20, 30]]
+        );
+        // The right half of two screens of one pixel.
+        wallpaper.across = Some((-1, 0, 2, 1));
+        assert_eq!(seen(wallpaper.picture((1, 1)).unwrap()), [[255, 255, 255]]);
         std::fs::remove_file(path).unwrap();
-        let seen: Vec<_> = picture.rgba.chunks_exact(4).map(|p| p[..3].to_vec()).collect();
-        assert_eq!(seen, [[10, 20, 30], [0, 0, 0], [255, 255, 255], [10, 20, 30]]);
     }
 }

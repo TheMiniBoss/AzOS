@@ -1,11 +1,11 @@
 //! Ties the views to Windows.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Mutex, mpsc};
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -25,15 +25,19 @@ use veka::ui::run_on_main_thread;
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key, show, toggle,
 };
-use crate::{preview, theme};
+use crate::place::{self, Place};
+use crate::theme;
 
 const ICON: u32 = 128;
 
 /// What stops with AzOS. On the main thread.
 #[derive(Default)]
 struct Running {
-    bar: Option<Reserved>,
-    dock: Option<Reserved>,
+    /// By the name of the window.
+    edges: HashMap<String, Reserved>,
+    /// The screen that a video or a game takes, and the ranks of the bars that left.
+    covered: Option<Area>,
+    hidden: HashSet<usize>,
     _windows: Option<windows::Watcher>,
     _status: Option<status::Watcher>,
     _shortcuts: Option<Shortcuts>,
@@ -46,9 +50,6 @@ thread_local! {
 
 /// Whether AzOS takes the place of the taskbar.
 static REPLACES: AtomicBool = AtomicBool::new(false);
-
-/// The main screen, for the threads.
-static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 
 /// AzOS is on screen: follows Windows from now on.
 pub fn start(desktop: &Shared<Desktop>) {
@@ -107,7 +108,7 @@ pub fn start(desktop: &Shared<Desktop>) {
 
     let remote = desktop.remote();
     thread::spawn(move || {
-        let (mut time, mut covered) = (None, false);
+        let (mut time, mut covered) = (None, None);
         loop {
             // Explorer shows it again when it restarts.
             if REPLACES.load(Ordering::Relaxed) && taskbar::is_shown() {
@@ -119,16 +120,12 @@ pub fn start(desktop: &Shared<Desktop>) {
                 remote.update(move |d| d.clock = now);
             }
             // A video or a game takes the whole screen: the bar and the Dock leave it.
-            if covered != windows::fullscreen() {
-                covered = !covered;
+            let now = windows::fullscreen();
+            if covered != now {
+                covered = now;
                 run_on_main_thread(move || {
-                    for name in ["bar", "dock"] {
-                        if covered {
-                            hide_window(name);
-                        } else {
-                            show_window(name);
-                        }
-                    }
+                    RUNNING.with_borrow_mut(|r| r.covered = now);
+                    uncover();
                 });
             }
             thread::sleep(Duration::from_secs(1));
@@ -146,7 +143,14 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
 fn shortcut() -> Option<Shortcuts> {
     let keys = "Ctrl+Alt+Space".parse().expect("a valid shortcut");
     let held = Shortcuts::new(vec![keys, winkey::ALONE], |_| {
-        on_main(|desktop| toggle(desktop, Panel::Start));
+        on_main(|desktop| {
+            // On the screen in use.
+            let pointed = windows::pointed();
+            let on = place::all()
+                .iter()
+                .position(|p| Some(whole(&p.screen)) == pointed);
+            toggle(desktop, Panel::Start, on.unwrap_or(0));
+        });
     });
     let (held, given) = told("the shortcuts", held)?;
     if given[0].is_err() {
@@ -177,48 +181,46 @@ fn read_apps(desktop: &veka::ui::SharedRemote<Desktop>, wanted: &mpsc::Receiver<
     wanted.iter().for_each(program);
 }
 
-/// Follows the wallpaper of the main screen.
+/// Follows the wallpaper of each screen.
 fn follow_wallpaper(desktop: &veka::ui::SharedRemote<Desktop>) {
-    let (mut shown, mut said) = (None, false);
+    let (mut shown, mut said) = (HashMap::new(), false);
     loop {
-        let screen = SCREEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let read = Wallpaper::now().and_then(|now| {
-            let wanted = screen.map(|s| (now, s));
-            if wanted.is_none() || wanted == shown {
-                return Ok(());
-            }
-            if let Some((wallpaper, screen)) = &wanted {
-                let area = whole(screen);
+        for Place { screen, .. } in place::all() {
+            let (area, id) = (whole(&screen), screen.id.clone());
+            let read = Wallpaper::now(area).and_then(|wallpaper| {
+                let wanted = (wallpaper, screen.clone());
+                if shown.get(&id) == Some(&wanted) {
+                    return Ok(());
+                }
                 let size = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
-                let (picture, frame) = (wallpaper.picture(size)?, screen.frame);
-                desktop.update(move |d| d.wallpaper = image(picture).map(|i| (i, frame)));
+                let (picture, of) = (wanted.0.picture(size)?, id.clone());
+                desktop.update(move |d| {
+                    d.wallpapers
+                        .extend(image(picture).map(|i| (of, (i, screen.frame))));
+                });
+                shown.insert(id, wanted);
+                Ok(())
+            });
+            if !said && told("the wallpaper", read).is_none() {
+                said = true;
             }
-            shown = wanted;
-            Ok(())
-        });
-        if !said && told("the wallpaper", read).is_none() {
-            said = true;
         }
         thread::sleep(Duration::from_secs(2));
     }
 }
 
 /// What a panel is about to cover: the screen as it is now.
-pub fn behind_panel() -> Option<Behind> {
-    let screen = SCREEN.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+pub fn behind_panel(rank: usize) -> Option<Behind> {
+    let screen = place::of(rank)?.screen;
     let picture = told("the screen", behind::screen(whole(&screen)))?;
     Some((image(picture)?, screen.frame))
 }
 
-/// Keeps the pictures of these windows up to date, until the next call.
-pub fn follow_pictures(windows: Vec<WindowId>) {
+/// Keeps the pictures of these windows up to date, until the next call, at the scale of a screen.
+pub fn follow_pictures(windows: Vec<WindowId>, rank: usize) {
     static TURN: AtomicU32 = AtomicU32::new(0);
     let this = TURN.fetch_add(1, Ordering::Relaxed) + 1;
-    let scale = SCREEN
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .as_ref()
-        .map_or(1.0, |s| s.scale);
+    let scale = place::of(rank).map_or(1.0, |p| p.screen.scale);
     let side = |points: f32| (points * scale).round() as u32;
     let most = (side(theme::PREVIEW.width), side(theme::PREVIEW.height));
     if windows.is_empty() {
@@ -274,29 +276,7 @@ pub fn use_win_key(on: bool) {
 pub fn replace_taskbar(on: bool) {
     REPLACES.store(on, Ordering::Relaxed);
     taskbar::show(!on);
-    place(&screens());
-}
-
-/// The bar at the top and the Dock at the bottom of the main screen, above the taskbar or in its place. Maximized
-/// windows leave them their room.
-pub fn place(screens: &[Screen]) {
-    let Some(screen) = screens.iter().find(|s| s.primary) else {
-        return;
-    };
-    *SCREEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(screen.clone());
-    RUNNING.with_borrow_mut(|r| {
-        let bar = put(screen, "bar", Edge::Top, theme::BAR, &mut r.bar);
-        let dock = put(screen, "dock", Edge::Bottom, theme::DOCK, &mut r.dock);
-        let free = Rect::new(
-            screen.frame.x(),
-            bar.max_y(),
-            screen.frame.width(),
-            dock.y() - bar.max_y(),
-        );
-        preview::set_free(free);
-        set_window_frame_on(Panel::Start.window(), screen, theme::start_frame(free));
-        set_window_frame_on(Panel::Quick.window(), screen, theme::quick_frame(free));
-    });
+    place::update(&screens());
 }
 
 /// The frames of Veka are in points of their own screen.
@@ -314,19 +294,23 @@ fn whole(screen: &Screen) -> Area {
     }
 }
 
-/// Gives the place of the window, in points.
-fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Option<Reserved>) -> Rect {
+/// Puts a window along the edge of a screen, above the taskbar or in its place. Maximized windows leave it its room.
+/// Gives its place, in points.
+pub fn put(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
     let height = pixels(height, screen);
-    if reserved.is_none()
-        && let Some(RawWindowHandle::Win32(handle)) = veka::window_handle(name)
-    {
-        *reserved = told("the edge of the screen", Reserved::new(handle.hwnd.get(), edge));
-    }
-    let area = match reserved {
-        Some(reserved) if REPLACES.load(Ordering::Relaxed) => reserved.place_over(whole(screen), height),
-        Some(reserved) => reserved.place(whole(screen), height),
-        None => whole(screen).strip(edge, height),
-    };
+    let area = RUNNING.with_borrow_mut(|r| {
+        if !r.edges.contains_key(name)
+            && let Some(RawWindowHandle::Win32(handle)) = veka::window_handle(name)
+        {
+            let reserved = told("the edge of the screen", Reserved::new(handle.hwnd.get(), edge));
+            r.edges.extend(reserved.map(|e| (name.to_string(), e)));
+        }
+        match r.edges.get_mut(name) {
+            Some(edge) if REPLACES.load(Ordering::Relaxed) => edge.place_over(whole(screen), height),
+            Some(edge) => edge.place(whole(screen), height),
+            None => whole(screen).strip(edge, height),
+        }
+    });
     let points = |pixels: i32| pixels as f32 / screen.scale;
     let frame = Rect::new(
         points(area.left),
@@ -338,7 +322,30 @@ fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Opti
     frame
 }
 
-/// Gives the edges of the screen back.
+/// Gives the edge of a window back, before it closes.
+pub fn release(name: &str) {
+    RUNNING.with_borrow_mut(|r| r.edges.remove(name));
+}
+
+/// The bar and the Dock leave the screen that a video or a game takes, and come back on the others.
+pub fn uncover() {
+    RUNNING.with_borrow_mut(|r| {
+        let places = place::all();
+        r.hidden.retain(|rank| *rank < places.len());
+        for (rank, place) in places.iter().enumerate() {
+            let names = [place::bar(rank), place::dock(rank)];
+            if r.covered == Some(whole(&place.screen)) {
+                if r.hidden.insert(rank) {
+                    names.into_iter().for_each(hide_window);
+                }
+            } else if r.hidden.remove(&rank) {
+                names.into_iter().for_each(show_window);
+            }
+        }
+    });
+}
+
+/// Gives the edges of the screens back.
 pub fn stop() {
     drop(RUNNING.take());
     if REPLACES.swap(false, Ordering::Relaxed) {

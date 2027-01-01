@@ -1,28 +1,40 @@
-//! The taskbar of Windows on the main screen, hidden while AzOS takes its place.
+//! The taskbars of Windows, hidden while AzOS takes their place.
 //!
-//! No setting changes: Explorer shows it again when it restarts, and it keeps its edge of the screen meanwhile.
+//! No setting changes: Explorer shows them again when it restarts, and they keep their edge of the screen meanwhile.
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, IsWindowVisible, SW_HIDE, SW_SHOWNA, ShowWindowAsync,
+    FindWindowExW, IsWindowVisible, SW_HIDE, SW_SHOWNA, ShowWindowAsync,
 };
 use windows::core::w;
 
-fn window() -> Option<HWND> {
-    // SAFETY: constant texts.
-    unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.ok()
+/// One on each screen, or only on the main one: the choice of the user in the settings of Windows.
+fn windows() -> Vec<HWND> {
+    let mut found = Vec::new();
+    for class in [w!("Shell_TrayWnd"), w!("Shell_SecondaryTrayWnd")] {
+        let mut last = None;
+        // SAFETY: constant texts; a window that has just closed only ends the search.
+        while let Ok(window) = unsafe { FindWindowExW(None, last, class, None) } {
+            found.push(window);
+            last = Some(window);
+        }
+    }
+    found
 }
 
-pub fn is_shown() -> bool {
+fn visible(window: HWND) -> bool {
     // SAFETY: accepts any window.
-    window().is_some_and(|w| unsafe { IsWindowVisible(w) }.as_bool())
+    unsafe { IsWindowVisible(window) }.as_bool()
 }
 
-/// Does nothing when there is none, or when it is already so.
+/// Whether there is one on screen.
+pub fn is_shown() -> bool {
+    windows().into_iter().any(visible)
+}
+
+/// Does nothing for those that are already so.
 pub fn show(shown: bool) {
-    if let Some(window) = window()
-        && is_shown() != shown
-    {
+    for window in windows().into_iter().filter(|w| visible(*w) != shown) {
         // Not `ShowWindow`, which waits for Explorer, even when it is stuck.
         // SAFETY: accepts any window.
         let _ = unsafe { ShowWindowAsync(window, if shown { SW_SHOWNA } else { SW_HIDE }) };
