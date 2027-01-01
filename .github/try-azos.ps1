@@ -29,6 +29,8 @@ function Click($x, $y) {
     foreach ($button in 2, 4) { [AzOS.Keys]::mouse_event($button, 0, 0, 0, [UIntPtr]::Zero) }
 }
 
+function Press-Win { foreach ($up in 0, 2) { [AzOS.Keys]::keybd_event(0x5B, 0, $up, [UIntPtr]::Zero) } }
+
 function Test-Taskbar { [AzOS.Keys]::IsWindowVisible([AzOS.Keys]::FindWindow('Shell_TrayWnd', [NullString]::Value)) }
 
 # The machine shows a plain color: a picture of Windows shows what the matter does to it.
@@ -42,8 +44,7 @@ $rescue = Start-Process target/release/azos-rescue.exe -ArgumentList target\rele
 Start-Sleep 20
 Save-Screen 'azos-desktop.png'
 
-foreach ($key in 0x11, 0x12, 0x20) { [AzOS.Keys]::keybd_event($key, 0, 0, [UIntPtr]::Zero) }
-foreach ($key in 0x20, 0x12, 0x11) { [AzOS.Keys]::keybd_event($key, 0, 2, [UIntPtr]::Zero) }
+Press-Win
 Start-Sleep 5
 Save-Screen 'azos-start.png'
 
@@ -65,6 +66,9 @@ for ($i = 0; $i -lt 60 -and -not $rescue.HasExited; $i++) {
 }
 Start-Sleep 2
 $back = Test-Taskbar
+# The key of Windows opens its own Start menu again.
+Press-Win
+Start-Sleep 3
 Save-Screen 'azos-after.png'
 Get-Content $log
 if (-not $rescue.HasExited) { $rescue.Kill() }

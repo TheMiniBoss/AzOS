@@ -14,7 +14,8 @@ Status: a first bar and Dock, with a start panel and quick settings, over the fo
 ## Try AzOS
 
 Each CI run comes with the programs (GitHub, **Actions** tab, `azos` artifact). Start `azos-rescue azos.exe`, which watches
-over AzOS, or `azos.exe` alone. Ctrl+Alt+Space opens the start panel. **Quit AzOS** is in its power menu.
+over AzOS, or `azos.exe` alone. The Windows key or Ctrl+Alt+Space opens the start
+panel. Win+E, Win+L and the others keep their role, and the power menu gives the key back to Windows. **Quit AzOS** is in its power menu.
 
 It joins two ways of working. From one, a thin bar at the top with the app in use and a floating Dock whose icons grow
 under the pointer. From the other, a start panel over the Dock that searches as you type, apps to pin with a right click,

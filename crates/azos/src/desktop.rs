@@ -25,6 +25,8 @@ pub struct Desktop {
     pub pins: Option<Vec<String>>,
     /// Whether the taskbar of Windows stays on screen; `None` when AzOS cannot hide it.
     pub taskbar: Option<bool>,
+    /// Whether the Windows key alone opens the start panel.
+    pub win_key: bool,
     /// What is behind the bar and the Dock.
     pub wallpaper: Option<Behind>,
     /// What was on screen when the panel opened.
@@ -105,6 +107,18 @@ pub fn show_taskbar(desktop: &Shared<Desktop>, shown: bool) {
     UserDefaults::standard().set(TASKBAR, &shown);
     desktop.update(|d| d.taskbar = Some(shown));
     system::replace_taskbar(!shown);
+}
+
+const WIN_KEY: &str = "win_key";
+
+pub fn saved_win_key() -> bool {
+    UserDefaults::standard().get(WIN_KEY).unwrap_or(true)
+}
+
+pub fn use_win_key(desktop: &Shared<Desktop>, on: bool) {
+    UserDefaults::standard().set(WIN_KEY, &on);
+    desktop.update(|d| d.win_key = on);
+    system::use_win_key(on);
 }
 
 /// Opens a panel, or closes the one on screen: there is one at a time.

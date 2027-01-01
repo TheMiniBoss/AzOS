@@ -16,12 +16,13 @@ use azos_windows::behind::{self, Wallpaper};
 use azos_windows::edge::Reserved;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
+use azos_windows::winkey::{self, WinKey};
 use azos_windows::{apps, clock, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar, show, toggle};
+use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar, saved_win_key, show, toggle};
 use crate::theme;
 
 const ICON: u32 = 128;
@@ -34,6 +35,7 @@ struct Running {
     _windows: Option<windows::Watcher>,
     _status: Option<status::Watcher>,
     _shortcuts: Option<Shortcuts>,
+    win_key: Option<WinKey>,
 }
 
 thread_local! {
@@ -88,6 +90,9 @@ pub fn start(desktop: &Shared<Desktop>) {
     let remote = desktop.remote();
     let status = status::Watcher::new(move |now| remote.update(move |d| d.status = Some(now)));
     let shortcuts = shortcut();
+    let uses_win_key = saved_win_key();
+    desktop.update(|d| d.win_key = uses_win_key);
+    use_win_key(uses_win_key);
     RUNNING.with_borrow_mut(|r| {
         r._windows = told("the windows", windows);
         r._status = told("the status", status);
@@ -137,10 +142,10 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
         .ok()
 }
 
-/// Ctrl+Alt+Space opens and closes the start panel.
+/// Ctrl+Alt+Space and the Windows key open and close the start panel.
 fn shortcut() -> Option<Shortcuts> {
     let keys = "Ctrl+Alt+Space".parse().expect("a valid shortcut");
-    let held = Shortcuts::new(vec![keys], |_| {
+    let held = Shortcuts::new(vec![keys, winkey::ALONE], |_| {
         run_on_main_thread(|| {
             if let Some(desktop) = DESKTOP.with_borrow(Clone::clone) {
                 toggle(&desktop, Panel::Start);
@@ -148,7 +153,7 @@ fn shortcut() -> Option<Shortcuts> {
         });
     });
     let (held, given) = told("the shortcuts", held)?;
-    if given.iter().any(Result::is_err) {
+    if given[0].is_err() {
         eprintln!("AzOS: another app already has Ctrl+Alt+Space");
     }
     Some(held)
@@ -234,6 +239,12 @@ pub fn close_outside() {
             }
         });
     });
+}
+
+/// Takes the Windows key pressed alone, or gives it back to the Start menu.
+pub fn use_win_key(on: bool) {
+    let key = on.then(WinKey::new).and_then(|key| told("the Windows key", key));
+    RUNNING.with_borrow_mut(|r| r.win_key = key);
 }
 
 /// The Dock goes to the edge of the screen when the taskbar leaves it.
