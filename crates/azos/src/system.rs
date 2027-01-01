@@ -14,6 +14,7 @@ use azos_core::edge::{Area, Edge};
 use azos_core::update;
 use azos_core::windows::{WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
+use azos_windows::buttons::Overlay;
 use azos_windows::edge::Reserved;
 use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
@@ -46,6 +47,7 @@ struct Running {
     _status: Option<status::Watcher>,
     _shortcuts: Option<Shortcuts>,
     win_key: Option<WinKey>,
+    buttons: Option<Overlay>,
 }
 
 thread_local! {
@@ -289,6 +291,44 @@ pub fn keep_live(windows: &[WindowId]) {
 /// Whether another program draws the wallpaper of this screen.
 pub fn is_live(screen: &Screen) -> bool {
     behind::is_live(whole(screen))
+}
+
+/// Keeps the windows of these names over the buttons of the other apps, once they are all open.
+pub fn cover_buttons(names: &[String]) {
+    let handle = |name: &String| match veka::window_handle(name.as_str()) {
+        Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
+        _ => None,
+    };
+    let Some(slots) = names.iter().map(handle).collect::<Option<Vec<_>>>() else {
+        return;
+    };
+    RUNNING.with_borrow_mut(|r| {
+        if r.buttons.is_none() {
+            let overlay = Overlay::new(slots, |slot, buttons| {
+                on_main(move |desktop| {
+                    desktop.update(|d| {
+                        if d.covers {
+                            d.buttons[slot] = Some(buttons);
+                        }
+                    });
+                });
+            });
+            r.buttons = told("the buttons of the windows", overlay);
+        }
+    });
+}
+
+pub fn uncover_buttons() {
+    let overlay = RUNNING.with_borrow_mut(|r| r.buttons.take());
+    drop(overlay);
+}
+
+pub fn minimize(window: WindowId) {
+    let _ = told("the window", windows::minimize(window));
+}
+
+pub fn zoom(window: WindowId) {
+    let _ = told("the window", windows::zoom(window));
 }
 
 /// A click in another app closes the panel.

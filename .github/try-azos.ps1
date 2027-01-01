@@ -7,6 +7,11 @@ Add-Type -Name Keys -Namespace AzOS -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr window);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, System.UIntPtr extra);
+[DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern System.IntPtr WindowFromPoint(long at);
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
+[DllImport("user32.dll")] public static extern bool MoveWindow(System.IntPtr window, int x, int y, int w, int h, bool draw);
+[DllImport("user32.dll")] public static extern bool IsZoomed(System.IntPtr window);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint action, uint a, string b, uint how);
 '@
 
@@ -86,6 +91,63 @@ Start-Sleep 3
 $closed = -not (Get-Process notepad -ErrorAction SilentlyContinue)
 [AzOS.Keys]::SetCursorPos(300, 400) | Out-Null
 
+# The buttons of AzOS on the other apps, from the power menu of the start panel.
+Press-Win
+Start-Sleep 3
+$start = @(($size.Width / 2 - 320), ($size.Height - 688))
+Click ($start[0] + 608) ($start[1] + 568)
+Start-Sleep 2
+Save-Screen 'azos-menu.png'
+Click ($start[0] + 501) ($start[1] + 496)
+Start-Sleep 2
+Press-Win
+Start-Sleep 1
+# Whether AzOS has the place of the cross of the window in front.
+function Test-Buttons($x, $y) {
+    [uint32]$process = 0
+    [AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::WindowFromPoint(([long]$y -shl 32) -bor [long]$x), [ref]$process) | Out-Null
+    $process -eq (Get-Process azos).Id
+}
+$covered = @{}
+$blank = 'data:text/html,<title>Page</title>'
+$browser = "--no-first-run --no-default-browser-check --user-data-dir=$((Resolve-Path target).Path)"
+$apps = [ordered]@{
+    notepad = { Start-Process notepad }
+    explorer = { Start-Process explorer C:\Windows }
+    terminal = { Start-Process wt }
+    edge = { Start-Process msedge "$browser\edge $blank" }
+    chrome = { Start-Process chrome "$browser\chrome $blank" }
+}
+$at = 40
+foreach ($app in $apps.Keys) {
+    try { & $apps[$app] } catch { Write-Host "No ${app}: $_"; continue }
+    Start-Sleep 8
+    $window = [AzOS.Keys]::GetForegroundWindow()
+    [AzOS.Keys]::MoveWindow($window, $at, $at + 10, 700, 460, $true) | Out-Null
+    Start-Sleep 2
+    $covered[$app] = Test-Buttons ($at + 700 - 30) ($at + 10 + 16)
+    $at += 50
+}
+target/release/azos-probe.exe buttons
+$covered | Out-String | Write-Host
+Save-Screen 'azos-buttons.png'
+# The last one follows its window, then AzOS maximizes it and closes it.
+$at -= 50
+[AzOS.Keys]::MoveWindow($window, 20, 60, 800, 500, $true) | Out-Null
+[AzOS.Keys]::SetCursorPos(790, 76) | Out-Null
+Start-Sleep -Milliseconds 600
+Save-Screen 'azos-moved.png'
+Click 740 76
+Start-Sleep 2
+$zoomed = [AzOS.Keys]::IsZoomed($window)
+Save-Screen 'azos-zoomed.png'
+Click ($size.Width - 1) 34
+Start-Sleep 3
+$left = -not [AzOS.Keys]::IsWindowVisible($window)
+Save-Screen 'azos-left.png'
+Write-Host "Maximized: $zoomed, then closed: $left"
+foreach ($name in 'notepad', 'WindowsTerminal', 'msedge', 'chrome') { Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force }
+
 Get-Content $log
 Write-Host "Free area: $before, then $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
 $azos = Get-Process azos -ErrorAction SilentlyContinue
@@ -155,6 +217,8 @@ Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
 
 if ($failed) { throw 'AzOS did not stay open without an error' }
 if (-not $closed) { throw 'The cross of the preview did not close Notepad' }
+if (-not ($covered.notepad -and $covered.chrome)) { throw 'The buttons of AzOS were not on the windows' }
+if (-not ($zoomed -and $left)) { throw 'The buttons of AzOS did nothing' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }

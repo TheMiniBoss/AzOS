@@ -1,6 +1,7 @@
 //! Sample data where there is no Windows, to see and test the views.
 
 use azos_core::apps::{App, Icon};
+use azos_core::buttons::{Buttons, Kind};
 use azos_core::clock::Clock;
 use azos_core::dock::Click;
 use azos_core::edge::Edge;
@@ -145,6 +146,36 @@ pub fn keep_live(_: &[WindowId]) {}
 /// Veka captures nothing here.
 pub fn is_live(_: &Screen) -> bool {
     false
+}
+
+pub fn cover_buttons(_: &[String]) {
+    let drawn = |slot: usize, color, active| Buttons {
+        window: WindowId(slot as isize + 1),
+        parts: [Kind::Minimize, Kind::Zoom, Kind::Close]
+            .map(|kind| (kind, 46.0))
+            .into(),
+        above: 0.0,
+        maximized: slot == 2,
+        active,
+        color,
+    };
+    on_main(move |desktop| {
+        desktop.update(|d| {
+            d.buttons[0] = Some(drawn(0, [32, 32, 32], true));
+            d.buttons[1] = Some(drawn(1, [243, 243, 243], false));
+            d.buttons[2] = Some(drawn(2, [200, 222, 255], true));
+        })
+    });
+}
+
+pub fn uncover_buttons() {}
+
+pub fn minimize(window: WindowId) {
+    println!("minimize: {window:?}");
+}
+
+pub fn zoom(window: WindowId) {
+    println!("zoom: {window:?}");
 }
 
 pub fn close_outside() {}

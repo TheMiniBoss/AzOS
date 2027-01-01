@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use azos_core::apps::{App, Icon};
+use azos_core::buttons::Buttons;
 use azos_core::clock::Clock;
 use azos_core::dock::{self, Item};
 use azos_core::status::Status;
@@ -11,7 +12,7 @@ use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{place, preview, system, theme};
+use crate::{buttons, place, preview, system, theme};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -29,6 +30,9 @@ pub struct Desktop {
     pub taskbar: Option<bool>,
     /// Whether the Windows key alone opens the start panel.
     pub win_key: bool,
+    /// Whether AzOS covers the buttons of the other apps with its own, and what each of them shows.
+    pub covers: bool,
+    pub buttons: [Option<Buttons>; buttons::MOST],
     /// What is behind the bar and the Dock, by the identity of the screen.
     pub wallpapers: HashMap<String, Behind>,
     /// The screens whose wallpaper another program draws: Veka captures it.
