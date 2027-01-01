@@ -71,6 +71,7 @@ pub fn start(desktop: &Shared<Desktop>) {
             "Mail".into(),
             "Spotify".into(),
         ]));
+        d.update = std::env::var_os("AZOS_UPDATE").is_some();
         d.win_key = saved_win_key();
         d.taskbar = Some(saved_taskbar());
         d.clock = Clock {
@@ -202,6 +203,14 @@ pub fn set_volume(volume: u8) {
 }
 
 pub fn stop() {}
+
+pub fn update() {
+    println!("update");
+}
+
+pub fn code() -> i32 {
+    0
+}
 
 pub fn quit() {
     veka::ui::views::quit_app();

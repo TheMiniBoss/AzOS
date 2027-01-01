@@ -37,6 +37,23 @@ menu shows it at any time, for the icons of the apps in the background. If it ev
 Started without `azos-rescue`, AzOS leaves the taskbar where it is. It changes no setting of Windows. Its whole look
 is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
 
+## Updates
+
+Under `azos-rescue`, AzOS looks for a new version when it starts, then every four hours, and downloads it in the
+background. The quick settings then offer **Restart AzOS**; without a click, the new version takes its place the next
+time AzOS starts. If it does not start or keeps crashing, `azos-rescue` puts the last version back, and AzOS waits for
+the one after. The power menu of the start panel shows the version in use.
+
+Each change merged in `main` is published in [AzOS-Releases](https://github.com/TheMiniBoss/AzOS-Releases), which holds
+only the programs. CI needs a `RELEASES_TOKEN` secret that can write its contents; without it, nothing is published.
+The sums of `azos-update.txt` find a damaged download. They do not prove who made it: whoever can publish there can
+update every AzOS.
+
+Programs built here have no number and look for no update. To try one: `AZOS_BUILD=1 cargo build --release`, and
+`AZOS_RELEASES=file:///C:/folder`, filled by [`.github/release.ps1`](.github/release.ps1).
+
+## Without Windows
+
 Without Windows, `cargo run -p azos` shows the views with sample data, through the
 [test driver of Veka](https://github.com/TheMiniBoss/Veka/blob/main/Docs/TEST_DRIVER.md).
 

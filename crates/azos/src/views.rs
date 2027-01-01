@@ -622,6 +622,7 @@ fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool) -> El
         power.push(Toggle("Show Windows taskbar", taskbar));
     }
     power.push(Button("Quit AzOS", system::quit));
+    power.push(Button(version(), || {}).disabled(true));
     HStack![spacing: Spacing::Small;
         SystemImage("person.crop.circle").font(Font::Title2),
         Text(system::user()).font_weight(Weight::Medium).line_limit(1),
@@ -632,11 +633,18 @@ fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool) -> El
     .into_element()
 }
 
+/// "AzOS 0.1.0 (12)", or "(dev)" for a build that looks for no update.
+fn version() -> String {
+    let build = azos_core::update::build().map_or("dev".into(), |build| build.to_string());
+    format!("AzOS {} ({build})", env!("CARGO_PKG_VERSION"))
+}
+
 // The quick settings
 
 pub fn quick(desktop: Shared<Desktop>) -> Element {
     component(move || {
-        let (status, clock, behind) = desktop.with(|d| (d.status, d.clock, d.screen.clone()));
+        let (status, clock, behind, update) =
+            desktop.with(|d| (d.status, d.clock, d.screen.clone(), d.update));
         let mut tiles = Vec::new();
         let mut volume = HStack![].into_element();
         if let Some(status) = status {
@@ -669,6 +677,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
             ],
             row(tiles, Spacing::Small),
             volume,
+            if update { new_version() } else { HStack![].into_element() },
             Spacer(),
             Picker("Style", style, theme::STYLES.map(|s| (s, s.look().name))),
         ]
@@ -680,6 +689,18 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
         });
         root(panel, Under::Picture(behind))
     })
+}
+
+/// Without a click, it takes its place the next time AzOS starts.
+fn new_version() -> Element {
+    let content = HStack![spacing: Spacing::Small;
+        Text("Update ready").font_weight(Weight::Medium).line_limit(1),
+        Spacer(),
+        Button("Restart AzOS", system::update).button_style(ButtonStyle::Prominent),
+    ]
+    .padding_hv(Spacing::Medium, Spacing::Small)
+    .frame_flex(fill(), Flex::new());
+    theme::tile(content)
 }
 
 fn round(symbol: &str, name: &str, action: impl FnMut() + 'static) -> Element {

@@ -114,6 +114,8 @@ pub fn use_style(style: Style) {
 }
 
 pub const QUICK: Size = Size::new(336.0, 300.0);
+/// What the line of an update adds to it.
+const UPDATE: f32 = 64.0;
 /// The picture of a window, and the line of its title over it.
 pub const PREVIEW: Size = Size::new(208.0, 124.0);
 pub const PREVIEW_TITLE: f32 = 24.0;
@@ -136,8 +138,8 @@ pub fn start_frame(free: Rect) -> Rect {
 }
 
 /// The quick settings in the corner they come from.
-pub fn quick_frame(free: Rect) -> Rect {
-    let h = QUICK.height.min(free.height() - 2.0 * GAP);
+pub fn quick_frame(free: Rect, update: bool) -> Rect {
+    let h = (QUICK.height + if update { UPDATE } else { 0.0 }).min(free.height() - 2.0 * GAP);
     let y = match look().bar {
         Some(_) => free.y() + GAP,
         None => free.max_y() - GAP - h,

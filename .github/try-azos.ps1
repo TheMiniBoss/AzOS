@@ -126,8 +126,37 @@ Save-Screen 'azos-after.png'
 Get-Content $log
 if (-not $rescue.HasExited) { $rescue.Kill() }
 Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# An update, from a folder that stands for the releases: the same programs, with the next number.
+$folder = New-Item -ItemType Directory -Force target/try-update
+Copy-Item target/release/azos*.exe $folder
+$releases = (New-Item -ItemType Directory -Force target/try-releases).FullName
+$next = [int]$env:AZOS_BUILD + 1
+./.github/release.ps1 $next "$releases/latest/download" "$releases/download/build-$next"
+$env:AZOS_RELEASES = "file:///$($releases -replace '\\', '/')"
+$log = 'target/azos-update-log.txt'
+$rescue = Start-Process "$folder/azos-rescue.exe" -ArgumentList "$folder\azos.exe" -PassThru -NoNewWindow -RedirectStandardError $log
+for ($i = 0; $i -lt 40 -and -not (Test-Path "$folder/update/new/build"); $i++) { Start-Sleep 1 }
+Start-Sleep 5
+$old = (Get-Process azos).Id
+# The new version must not find itself.
+Remove-Item -Recurse $releases
+Click ($size.Width - 60) 12
+Start-Sleep 4
+Save-Screen 'azos-update.png'
+Click ($size.Width - 100) 226
+Start-Sleep 12
+Save-Screen 'azos-updated.png'
+Get-Content $log
+$new = Get-Process azos -ErrorAction SilentlyContinue
+$updated = $new -and $new.Id -ne $old -and (Test-Path "$folder/update/before-$next/azos.exe") -and -not $rescue.HasExited
+Stop-Process $rescue
+Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
+
 if ($failed) { throw 'AzOS did not stay open without an error' }
 if (-not $closed) { throw 'The cross of the preview did not close Notepad' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }
+
+if (-not $updated) { throw 'AzOS did not update itself' }

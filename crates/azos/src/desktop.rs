@@ -36,6 +36,8 @@ pub struct Desktop {
     /// What was on screen when the panel opened.
     pub screen: Option<Behind>,
     pub preview: Option<preview::Shown>,
+    /// A new version of AzOS waits for a restart.
+    pub update: bool,
 }
 
 /// A picture, and where it lies on the screen, in points.
@@ -185,7 +187,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
         if let Some(place) = place::of(rank) {
             let frame = match panel {
                 Panel::Start => theme::start_frame(place.free),
-                Panel::Quick => theme::quick_frame(place.free),
+                Panel::Quick => theme::quick_frame(place.free, desktop.with(|d| d.update)),
             };
             set_window_frame_on(panel.window(), &place.screen, frame);
         }

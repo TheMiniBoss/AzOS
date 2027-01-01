@@ -17,6 +17,14 @@ fn main() {
         patient.beat().expect("the rescue program listens");
     }
     match how.as_str() {
+        // Gets a release ready, as AzOS does, then asks for it.
+        "update" => {
+            let program = std::env::current_exe().unwrap();
+            let folder = program.parent().unwrap().join("update");
+            if std::fs::rename(folder.join("later"), folder.join("new")).is_ok() {
+                std::process::exit(azos_core::update::EXIT);
+            }
+        }
         "crash" => std::process::exit(3),
         "freeze" => sleep(Duration::from_secs(3600)),
         _ => {}

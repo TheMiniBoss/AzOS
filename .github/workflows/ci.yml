@@ -16,6 +16,9 @@ jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 60
+    env:
+      # The number that AzOS compares to look for an update.
+      AZOS_BUILD: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
@@ -39,3 +42,8 @@ jobs:
             target/release/azos-probe.exe
             target/release/azos-rescue.exe
             target/release/examples/patient.exe
+      - if: github.event_name == 'push'
+        run: ./.github/publish.ps1
+        env:
+          # Writes in TheMiniBoss/AzOS-Releases, and nowhere else.
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}

@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
+use azos_core::update;
 use azos_core::windows::{WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
 use azos_windows::edge::Reserved;
@@ -74,6 +75,12 @@ pub fn start(desktop: &Shared<Desktop>) {
                 thread::sleep(Duration::from_secs(2));
             }
         });
+    }
+
+    // The rescue program installs it.
+    if let Some(build) = update::build().filter(|_| desktop.with(|d| d.taskbar.is_some())) {
+        let remote = desktop.remote();
+        thread::spawn(move || follow_updates(&remote, build));
     }
 
     let (programs, wanted) = mpsc::channel::<String>();
@@ -182,6 +189,21 @@ fn read_apps(desktop: &veka::ui::SharedRemote<Desktop>, wanted: &mpsc::Receiver<
         }
     }
     wanted.iter().for_each(program);
+}
+
+/// Downloads each new version as it comes out.
+fn follow_updates(desktop: &veka::ui::SharedRemote<Desktop>, build: u32) {
+    let Ok(folder) = azos_windows::update::folder() else {
+        return;
+    };
+    let releases = azos_windows::update::releases();
+    loop {
+        // Without a network, the next time will do.
+        if let Ok(Some(_)) = azos_windows::update::prepare(&folder, &releases, build) {
+            desktop.update(|d| d.update = true);
+        }
+        thread::sleep(Duration::from_secs(4 * 3600));
+    }
 }
 
 /// Follows the wallpaper of each screen.
@@ -367,6 +389,24 @@ pub fn uncover() {
             }
         }
     });
+}
+
+/// Whether AzOS quits for its update.
+static UPDATES: AtomicBool = AtomicBool::new(false);
+
+/// Quits, and the rescue program starts the new version.
+pub fn update() {
+    UPDATES.store(true, Ordering::Relaxed);
+    quit();
+}
+
+/// The code that AzOS ends with.
+pub fn code() -> i32 {
+    if UPDATES.load(Ordering::Relaxed) {
+        update::EXIT
+    } else {
+        0
+    }
 }
 
 /// Gives the edges of the screens back.
