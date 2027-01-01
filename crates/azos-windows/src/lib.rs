@@ -15,5 +15,6 @@ pub mod status;
 pub mod system;
 pub mod taskbar;
 mod thread;
+pub mod update;
 pub mod windows;
 pub mod winkey;

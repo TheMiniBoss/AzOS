@@ -115,4 +115,5 @@ fn main() {
         eprintln!("AzOS: {e}");
         std::process::exit(1);
     }
+    std::process::exit(system::code());
 }

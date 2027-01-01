@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use azos_core::rescue::{End, Limits};
+use azos_core::update;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{
     CreateEventW, EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForMultipleObjects,
@@ -155,10 +156,10 @@ fn wait(azos: &Child, event: &Event, time: Duration) -> std::io::Result<Heard> {
 
 fn ended(azos: &mut Child) -> std::io::Result<End> {
     let status = azos.wait()?;
-    Ok(if status.success() {
-        End::Quit
-    } else {
-        End::Crashed(status.code().unwrap_or(-1))
+    Ok(match status.code() {
+        Some(0) => End::Quit,
+        Some(update::EXIT) => End::Update,
+        code => End::Crashed(code.unwrap_or(-1)),
     })
 }
 

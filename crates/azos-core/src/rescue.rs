@@ -34,6 +34,8 @@ impl Default for Limits {
 pub enum End {
     /// It was asked to quit.
     Quit,
+    /// It asked for the update that is ready.
+    Update,
     /// The program could not be started at all.
     NotStarted,
     /// It never said it was on screen.
@@ -69,6 +71,7 @@ impl Policy {
         match end {
             // Trying again would change nothing.
             End::Quit | End::NotStarted => return Next::Restore,
+            End::Update => return Next::StartAgain,
             End::NeverReady | End::Crashed(_) | End::Frozen => {}
         }
         self.failures
@@ -103,6 +106,14 @@ mod tests {
         let mut policy = Policy::new(Limits::default());
         for hour in 1..10 {
             assert_eq!(policy.next(End::Crashed(1), at(hour * 3600)), Next::StartAgain);
+        }
+    }
+
+    #[test]
+    fn an_update_is_not_a_failure() {
+        let mut policy = Policy::new(Limits::default());
+        for second in 0..5 {
+            assert_eq!(policy.next(End::Update, at(second)), Next::StartAgain);
         }
     }
 
