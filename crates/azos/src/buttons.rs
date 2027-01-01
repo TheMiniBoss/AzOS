@@ -131,7 +131,7 @@ fn button(window: WindowId, kind: Kind, buttons: &Buttons) -> Element {
 
 fn glyph(kind: Kind, maximized: bool, ink: Color) -> Element {
     let square = |side: f32| RoundedRectangle(2.0).stroke(ink, 1.3).frame(side, side);
-    let line = |length: f32| RoundedRectangle(0.7).fill(ink).frame(length, 1.4);
+    let line = |length: f32| RoundedRectangle(0.7).fill(ink).frame(length, 1.6);
     match kind {
         Kind::Minimize => line(9.0),
         Kind::Zoom if maximized => {

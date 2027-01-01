@@ -111,6 +111,9 @@ function Test-Buttons($x, $y) {
     $process -eq (Get-Process azos).Id
 }
 $covered = @{}
+$opened = 'notepad', 'WindowsTerminal', 'msedge', 'chrome'
+# The machine itself works in a terminal.
+$there = (Get-Process $opened -ErrorAction SilentlyContinue).Id
 $blank = 'data:text/html,<title>Page</title>'
 $browser = "--no-first-run --no-default-browser-check --user-data-dir=$((Resolve-Path target).Path)"
 $apps = [ordered]@{
@@ -149,7 +152,7 @@ Start-Sleep 3
 $left = -not [AzOS.Keys]::IsWindowVisible($window)
 Save-Screen 'azos-left.png'
 Write-Host "Maximized: $zoomed, then closed: $left"
-foreach ($name in 'notepad', 'WindowsTerminal', 'msedge', 'chrome') { Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force }
+Get-Process $opened -ErrorAction SilentlyContinue | Where-Object Id -notin $there | Stop-Process -Force -ErrorAction SilentlyContinue
 
 Get-Content $log
 Write-Host "Free area: $before, then $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
