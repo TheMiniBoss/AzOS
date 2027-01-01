@@ -1,0 +1,19 @@
+[package]
+name = "azos"
+description = "The desktop: the bar, the Dock and the launcher"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+azos-core.workspace = true
+veka.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+azos-windows.workspace = true
+raw-window-handle = "0.6"
