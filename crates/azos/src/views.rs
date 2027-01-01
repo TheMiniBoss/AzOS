@@ -11,7 +11,7 @@ use veka::ui::views::{KeyPressResult, stack};
 use crate::desktop::{Desktop, Panel, Under, pin, show, show_taskbar, toggle, use_win_key};
 use crate::system::{self, Power};
 use crate::theme::Style;
-use crate::{place, preview, theme};
+use crate::{buttons, place, preview, theme};
 
 fn row(views: Vec<Element>, spacing: Spacing) -> Element {
     stack(Axis::Horizontal, spacing, views)
@@ -504,7 +504,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
     component(move || {
         let typed = State::new(String::new());
         let focused = State::new(true);
-        let (open, apps, pins, behind, taskbar, win_key) = desktop.with(|d| {
+        let (open, apps, pins, behind, taskbar, win_key, covers) = desktop.with(|d| {
             let found = search(&d.apps, &typed.get())
                 .into_iter()
                 .map(|a| (a.clone(), d.icon(Some(&a.id), None)));
@@ -515,6 +515,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
                 d.screen.clone(),
                 d.taskbar,
                 d.win_key,
+                d.covers,
             )
         });
         let first = apps.first().map(|(app, _)| app.clone());
@@ -545,7 +546,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
         let content = VStack![spacing: Spacing::Medium;
             theme::tile(field),
             results.frame_flex(fill(), fill()),
-            footer(&desktop, taskbar, win_key),
+            footer(&desktop, taskbar, win_key, covers),
         ]
         .padding(Spacing::Large);
         // Each time, a fresh search.
@@ -600,7 +601,7 @@ fn grid(
 }
 
 /// Who is there, and the ways out.
-fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool) -> Element {
+fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, covers: bool) -> Element {
     let mut power = vec![
         Button("Lock", || system::power(Power::Lock)),
         Button("Restart", || system::power(Power::Restart)),
@@ -610,6 +611,9 @@ fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool) -> El
     let keys = desktop.clone();
     let win = Bind::new(move || win_key, move |on| use_win_key(&keys, on));
     power.push(Toggle("Windows key opens AzOS", win));
+    let apps = desktop.clone();
+    let covers = Bind::new(move || covers, move |on| buttons::ask(&apps, on));
+    power.push(Toggle("AzOS buttons on windows (beta)", covers));
     if let Some(shown) = taskbar {
         let desktop = desktop.clone();
         let taskbar = Bind::new(

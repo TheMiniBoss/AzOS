@@ -3,6 +3,7 @@
 
 pub mod apps;
 pub mod behind;
+pub mod buttons;
 mod canvas;
 pub mod clock;
 mod com;

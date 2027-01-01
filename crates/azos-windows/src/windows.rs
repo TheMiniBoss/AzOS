@@ -15,17 +15,17 @@ use windows::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
 };
-use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
+use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent, WINEVENTPROC};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
     EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
     GetCursorPos, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, KillTimer, MSG,
-    OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow,
-    SetTimer, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW,
+    GetWindowThreadProcessId, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
+    KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SC_MAXIMIZE, SC_RESTORE,
+    SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE,
+    WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
 
@@ -41,11 +41,11 @@ const APP_ID: PROPERTYKEY = PROPERTYKEY {
 /// Changes come in bursts (an app opening sends dozens of events): they are read together after this time.
 const SETTLE_MS: u32 = 40;
 
-fn hwnd(id: WindowId) -> HWND {
+pub(crate) fn hwnd(id: WindowId) -> HWND {
     HWND(id.0 as *mut c_void)
 }
 
-fn id(hwnd: HWND) -> WindowId {
+pub(crate) fn id(hwnd: HWND) -> WindowId {
     WindowId(hwnd.0 as isize)
 }
 
@@ -80,7 +80,7 @@ fn read() -> Result<Snapshot> {
     Ok(Snapshot { windows, active })
 }
 
-fn traits(hwnd: HWND) -> WindowTraits {
+pub(crate) fn traits(hwnd: HWND) -> WindowTraits {
     // SAFETY: these functions accept any window, even one that has just closed (they answer 0), and
     // `cloaked` is a local of the size given.
     unsafe {
@@ -194,7 +194,7 @@ pub fn pointed() -> Option<Area> {
     }
 }
 
-fn whole(screen: HMONITOR) -> Option<Area> {
+pub(crate) fn whole(screen: HMONITOR) -> Option<Area> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -246,6 +246,20 @@ pub fn minimize(window: WindowId) -> Result<()> {
     unsafe { ShowWindowAsync(hwnd, SW_MINIMIZE) }.ok()
 }
 
+/// Maximizes a window, or puts it back, as its own button.
+pub fn zoom(window: WindowId) -> Result<()> {
+    let hwnd = existing(window)?;
+    // SAFETY: accepts any window, and the message carries no pointer.
+    unsafe {
+        let command = if IsZoomed(hwnd).as_bool() {
+            SC_RESTORE
+        } else {
+            SC_MAXIMIZE
+        };
+        PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(command as usize), LPARAM(0))
+    }
+}
+
 /// Asks a window to close, as its close button: the app may ask to save first, or refuse.
 pub fn close(window: WindowId) -> Result<()> {
     let hwnd = existing(window)?;
@@ -292,22 +306,25 @@ impl Watcher {
 }
 
 /// The hooks, removed when dropped.
-struct Hooks(Vec<HWINEVENTHOOK>);
+pub(crate) struct Hooks(Vec<HWINEVENTHOOK>);
+
+// Narrow ranges: Windows sends some of the events in between all the time (moves, the caret…).
+const CHANGES: [(u32, u32); 5] = [
+    (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
+    (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+    (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
+    (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
+    (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
+];
 
 impl Hooks {
-    fn new() -> Result<Hooks> {
+    /// `flags` are added to `WINEVENT_OUTOFCONTEXT`.
+    pub(crate) fn new(events: &[(u32, u32)], on_event: WINEVENTPROC, flags: u32) -> Result<Hooks> {
         let mut hooks = Hooks(Vec::new());
-        // Narrow ranges: Windows sends some of the events in between all the time (moves, the caret…).
-        for (first, last) in [
-            (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
-            (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
-            (EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE),
-            (EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE),
-            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
-        ] {
+        for &(first, last) in events {
+            let flags = WINEVENT_OUTOFCONTEXT | flags;
             // SAFETY: out of context, the callback runs on this thread: nothing enters the other apps.
-            let hook =
-                unsafe { SetWinEventHook(first, last, None, Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT) };
+            let hook = unsafe { SetWinEventHook(first, last, None, on_event, 0, 0, flags) };
             if hook.is_invalid() {
                 return Err(Error::from_thread());
             }
@@ -331,7 +348,7 @@ fn follow(send: Box<dyn FnMut(WindowChange)>, ready: &mpsc::Sender<Result<u32>>)
     let mut message = MSG::default();
     // SAFETY: only makes the message queue of this thread, so that `WM_QUIT` can reach it.
     let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
-    let _hooks = match Hooks::new() {
+    let _hooks = match Hooks::new(&CHANGES, Some(on_event), 0) {
         Ok(hooks) => hooks,
         Err(e) => {
             let _ = ready.send(Err(e));

@@ -13,6 +13,7 @@ azos-probe: what the foundation of AzOS sees of Windows.
   azos-probe system        the version of Windows
   azos-probe windows       the open windows, by app
   azos-probe watch         the same, then each change live (Ctrl+C to stop)
+  azos-probe buttons       the buttons of the open windows, where AzOS can put its own
   azos-probe apps          the installed apps and their identity
   azos-probe launch ID     starts the app with this identity
   azos-probe icon ID FILE.png
@@ -30,6 +31,7 @@ enum Command {
     System,
     Windows,
     Watch,
+    Buttons,
     Apps,
     Launch(String),
     Icon { of: String, file: String },
@@ -46,6 +48,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ["system"] => Ok(Command::System),
         ["windows"] => Ok(Command::Windows),
         ["watch"] => Ok(Command::Watch),
+        ["buttons"] => Ok(Command::Buttons),
         ["apps"] => Ok(Command::Apps),
         ["launch", id] => Ok(Command::Launch(id.into())),
         ["icon", of, file] => Ok(Command::Icon {
@@ -189,6 +192,22 @@ fn run(command: Command) -> Result<(), String> {
             .map_err(|e| e.message())?;
             for change in changes {
                 println!("{}", line(&change));
+            }
+        }
+        Command::Buttons => {
+            use azos_windows::buttons;
+            buttons::use_pixels();
+            let windows = azos_windows::windows::snapshot()
+                .map_err(|e| e.message())?
+                .windows;
+            for window in windows.iter().filter(|w| !w.minimized) {
+                println!("{}: {}", app_name(window), window.title);
+                match buttons::read(window.id) {
+                    Some((found, color)) => {
+                        println!("    {:?} at {:?} on {color:?}", found.parts, found.area)
+                    }
+                    None => println!("    not told"),
+                }
             }
         }
         Command::Apps => {

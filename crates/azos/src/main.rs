@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod buttons;
 mod desktop;
 mod place;
 mod preview;
@@ -68,7 +69,7 @@ fn main() {
     // From the launch: the way Veka draws depends on it.
     let live = screens().iter().any(system::is_live);
 
-    let app = app
+    let app = buttons::declare(app, &others)
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -89,6 +90,7 @@ fn main() {
                 views::dock(dock.clone(), 0).on_appear(move || {
                     place::update(&screens());
                     system::start(&started);
+                    buttons::start(&started);
                 })
             },
         )

@@ -37,6 +37,17 @@ menu shows it at any time, for the icons of the apps in the background. If it ev
 Started without `azos-rescue`, AzOS leaves the taskbar where it is. It changes no setting of Windows. Its whole look
 is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
 
+## Buttons of the windows (beta)
+
+The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their
+own title bar included. It is off until you ask for it. AzOS enters no app and changes nothing in them: it asks each
+window where its buttons are, as Windows does under the pointer, and keeps a small window of its own over them. Without
+AzOS, the buttons of the app are there again.
+
+Some apps do not say where their buttons are: these keep them, like the apps that run as administrator and the old ones
+that Windows enlarges. Resting on Maximize does not open the layouts of Windows; Win+Z does. `azos-probe buttons` tells
+what each open window answers.
+
 ## Updates
 
 Under `azos-rescue`, AzOS looks for a new version when it starts, then every four hours, and downloads it in the
