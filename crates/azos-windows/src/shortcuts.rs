@@ -75,7 +75,8 @@ fn modifiers(shortcut: &Shortcut) -> HOT_KEY_MODIFIERS {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::sync::Mutex;
     use std::time::Duration;
 
     use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -85,7 +86,10 @@ mod tests {
 
     use super::*;
 
-    fn press(keys: &[u16]) {
+    /// For one test at a time: they all type on the same one.
+    pub(crate) static KEYBOARD: Mutex<()> = Mutex::new(());
+
+    pub(crate) fn press(keys: &[u16]) {
         let input = |key: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
@@ -106,6 +110,7 @@ mod tests {
 
     #[test]
     fn hears_a_shortcut_and_gives_it_back() {
+        let _keyboard = KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
         let shortcut: Shortcut = "Ctrl+Alt+F23".parse().unwrap();
         let (send, pressed) = mpsc::channel();
         let (held, given) = Shortcuts::new(vec![shortcut], move |i| send.send(i).unwrap()).unwrap();

@@ -7,7 +7,7 @@ use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
-use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar};
+use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar, saved_win_key};
 use crate::theme;
 
 pub fn start(desktop: &Shared<Desktop>) {
@@ -69,6 +69,7 @@ pub fn start(desktop: &Shared<Desktop>) {
             "Mail".into(),
             "Spotify".into(),
         ]));
+        d.win_key = saved_win_key();
         d.taskbar = Some(saved_taskbar());
         d.wallpaper = behind_panel();
         d.clock = Clock {
@@ -137,6 +138,10 @@ pub fn behind_panel() -> Option<Behind> {
 }
 
 pub fn close_outside() {}
+
+pub fn use_win_key(on: bool) {
+    println!("Windows key: {on}");
+}
 
 pub fn replace_taskbar(on: bool) {
     println!("taskbar: {}", !on);

@@ -10,3 +10,4 @@ pub mod status;
 pub mod system;
 pub mod wallpaper;
 pub mod windows;
+pub mod winkey;

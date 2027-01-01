@@ -7,7 +7,7 @@ use veka::graphics::CornerRadii;
 use veka::prelude::*;
 use veka::ui::views::{KeyPressResult, stack};
 
-use crate::desktop::{Behind, Desktop, Panel, pin, show, show_taskbar, toggle};
+use crate::desktop::{Behind, Desktop, Panel, pin, show, show_taskbar, toggle, use_win_key};
 use crate::system::{self, Power};
 use crate::theme;
 
@@ -287,7 +287,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
     component(move || {
         let typed = State::new(String::new());
         let focused = State::new(true);
-        let (open, apps, pins, behind, taskbar) = desktop.with(|d| {
+        let (open, apps, pins, behind, taskbar, win_key) = desktop.with(|d| {
             let found = search(&d.apps, &typed.get())
                 .into_iter()
                 .map(|a| (a.clone(), d.icon(Some(&a.id), None)));
@@ -297,6 +297,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
                 d.pins(),
                 d.screen.clone(),
                 d.taskbar,
+                d.win_key,
             )
         });
         let first = apps.first().map(|(app, _)| app.clone());
@@ -327,7 +328,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
         let content = VStack![spacing: Spacing::Medium;
             theme::tile(field),
             results.frame_flex(fill(), fill()),
-            footer(&desktop, taskbar),
+            footer(&desktop, taskbar, win_key),
         ]
         .padding(Spacing::Large);
         // Each time, a fresh search.
@@ -377,24 +378,26 @@ fn grid(
 }
 
 /// Who is there, and the ways out.
-fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>) -> Element {
+fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool) -> Element {
     let mut power = vec![
         Button("Lock", || system::power(Power::Lock)),
         Button("Restart", || system::power(Power::Restart)),
         Button("Shut down", || system::power(Power::Off)),
         Divider(),
     ];
+    let keys = desktop.clone();
+    let win = Bind::new(move || win_key, move |on| use_win_key(&keys, on));
+    power.push(Toggle("Windows key opens AzOS", win));
     if let Some(shown) = taskbar {
         let desktop = desktop.clone();
-        let label = if shown {
-            "Hide Windows taskbar"
-        } else {
-            "Show Windows taskbar"
-        };
-        power.push(Button(label, move || {
-            show(&desktop, None);
-            show_taskbar(&desktop, !shown);
-        }));
+        let taskbar = Bind::new(
+            move || shown,
+            move |on| {
+                show(&desktop, None);
+                show_taskbar(&desktop, on);
+            },
+        );
+        power.push(Toggle("Show Windows taskbar", taskbar));
     }
     power.push(Button("Quit AzOS", system::quit));
     HStack![spacing: Spacing::Small;
