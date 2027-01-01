@@ -53,6 +53,15 @@ Click ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width - 60) 12
 Start-Sleep 5
 Save-Screen 'azos-quick.png'
 
+# A click in Notepad closes them, then the pointer stays on its icon, the fourth of the Dock.
+$size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+Click 300 400
+Start-Sleep 2
+[AzOS.Keys]::SetCursorPos(($size.Width / 2 + 89), ($size.Height - 47)) | Out-Null
+Start-Sleep 4
+Save-Screen 'azos-previews.png'
+[AzOS.Keys]::SetCursorPos(300, 400) | Out-Null
+
 Get-Content $log
 Write-Host "Free area: $before, then $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
 $azos = Get-Process azos -ErrorAction SilentlyContinue

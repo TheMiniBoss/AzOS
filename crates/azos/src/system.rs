@@ -22,8 +22,10 @@ use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar, saved_win_key, show, toggle};
-use crate::theme;
+use crate::desktop::{
+    Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key, show, toggle,
+};
+use crate::{preview, theme};
 
 const ICON: u32 = 128;
 
@@ -40,8 +42,6 @@ struct Running {
 
 thread_local! {
     static RUNNING: RefCell<Running> = RefCell::default();
-    /// For what comes from another thread.
-    static DESKTOP: RefCell<Option<Shared<Desktop>>> = const { RefCell::new(None) };
 }
 
 /// Whether AzOS takes the place of the taskbar.
@@ -53,7 +53,7 @@ static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 /// AzOS is on screen: follows Windows from now on.
 pub fn start(desktop: &Shared<Desktop>) {
     desktop.update(|d| d.pins = saved_pins());
-    DESKTOP.set(Some(desktop.clone()));
+    keep(desktop);
     if let Some(patient) = Patient::from_env() {
         // Only under the rescue program, which shows the taskbar again whatever happens to AzOS.
         desktop.update(|d| d.taskbar = Some(saved_taskbar()));
@@ -146,11 +146,7 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
 fn shortcut() -> Option<Shortcuts> {
     let keys = "Ctrl+Alt+Space".parse().expect("a valid shortcut");
     let held = Shortcuts::new(vec![keys, winkey::ALONE], |_| {
-        run_on_main_thread(|| {
-            if let Some(desktop) = DESKTOP.with_borrow(Clone::clone) {
-                toggle(&desktop, Panel::Start);
-            }
-        });
+        on_main(|desktop| toggle(desktop, Panel::Start));
     });
     let (held, given) = told("the shortcuts", held)?;
     if given[0].is_err() {
@@ -214,6 +210,37 @@ pub fn behind_panel() -> Option<Behind> {
     Some((image(picture)?, screen.frame))
 }
 
+/// Keeps the pictures of these windows up to date, until the next call.
+pub fn follow_pictures(windows: Vec<WindowId>) {
+    static TURN: AtomicU32 = AtomicU32::new(0);
+    let this = TURN.fetch_add(1, Ordering::Relaxed) + 1;
+    let scale = SCREEN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .map_or(1.0, |s| s.scale);
+    let side = |points: f32| (points * scale).round() as u32;
+    let most = (side(theme::PREVIEW.width), side(theme::PREVIEW.height));
+    if windows.is_empty() {
+        return;
+    }
+    thread::spawn(move || {
+        while TURN.load(Ordering::Relaxed) == this {
+            for &window in &windows {
+                // A minimized one keeps its last picture, or its icon.
+                if let Ok(picture) = azos_windows::preview::picture(window, most) {
+                    on_main(move |desktop| {
+                        if let Some(picture) = image(picture) {
+                            desktop.update(|d| d.pictures.insert(window, picture));
+                        }
+                    });
+                }
+            }
+            thread::sleep(Duration::from_secs(1));
+        }
+    });
+}
+
 /// A click in another app closes the panel.
 pub fn close_outside() {
     static OPENED: AtomicU32 = AtomicU32::new(0);
@@ -233,11 +260,7 @@ pub fn close_outside() {
                 return;
             }
         }
-        run_on_main_thread(|| {
-            if let Some(desktop) = DESKTOP.with_borrow(Clone::clone) {
-                show(&desktop, None);
-            }
-        });
+        on_main(|desktop| show(desktop, None));
     });
 }
 
@@ -270,6 +293,7 @@ pub fn place(screens: &[Screen]) {
             screen.frame.width(),
             dock.y() - bar.max_y(),
         );
+        preview::set_free(free);
         set_window_frame_on(Panel::Start.window(), screen, theme::start_frame(free));
         set_window_frame_on(Panel::Quick.window(), screen, theme::quick_frame(free));
     });

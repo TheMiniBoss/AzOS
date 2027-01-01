@@ -7,10 +7,13 @@ use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
-use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar, saved_win_key};
-use crate::theme;
+use crate::desktop::{
+    Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key,
+};
+use crate::{preview, theme};
 
 pub fn start(desktop: &Shared<Desktop>) {
+    keep(desktop);
     let names = [
         "Calculator",
         "Calendar",
@@ -137,6 +140,25 @@ pub fn behind_panel() -> Option<Behind> {
     Some((picture, frame.unwrap_or(Rect::new(0.0, 0.0, 1280.0, 800.0))))
 }
 
+/// White pages with a few lines.
+pub fn follow_pictures(windows: Vec<WindowId>) {
+    on_main(move |desktop| {
+        for id in windows {
+            let line = |x: i32, y: i32| {
+                y > 40 && y % 24 < 8 && x > 24 && x < 300 - (y / 24 * 37 + id.0 as i32 * 40) % 140
+            };
+            let page = picture(416, 248, |x, y| match (y < 28, line(x, y)) {
+                (true, _) => [60, 110 + 30 * id.0 as u8, 220, 255],
+                (_, true) => [170, 176, 190, 255],
+                _ => [250, 250, 252, 255],
+            });
+            if let Some(page) = image(page) {
+                desktop.update(|d| d.pictures.insert(id, page));
+            }
+        }
+    });
+}
+
 pub fn close_outside() {}
 
 pub fn use_win_key(on: bool) {
@@ -152,6 +174,7 @@ pub fn place(screens: &[Screen]) {
         let f = s.frame;
         let dock = f.max_y() - theme::DOCK;
         let free = Rect::new(f.x(), f.y() + theme::BAR, f.width(), dock - f.y() - theme::BAR);
+        preview::set_free(free);
         set_window_frame_on("bar", s, Rect::new(f.x(), f.y(), f.width(), theme::BAR));
         set_window_frame_on("dock", s, Rect::new(f.x(), dock, f.width(), theme::DOCK));
         set_window_frame_on(Panel::Start.window(), s, theme::start_frame(free));

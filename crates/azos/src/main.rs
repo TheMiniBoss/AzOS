@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod desktop;
+mod preview;
 #[cfg_attr(windows, path = "system.rs")]
 #[cfg_attr(not(windows), path = "sample.rs")]
 mod system;
@@ -28,7 +29,7 @@ fn shell(id: &str, title: &str, size: Size) -> Window {
 fn main() {
     let desktop = Shared::new(Desktop::default());
     let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
-    let (start, quick) = (desktop.clone(), desktop);
+    let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop);
     let width = screens()
         .iter()
         .find(|s| s.primary)
@@ -57,6 +58,12 @@ fn main() {
         .window_with(
             shell(Panel::Quick.window(), "AzOS quick settings", theme::QUICK).visible(false),
             move || views::quick(quick.clone()),
+        )
+        .window_with(
+            shell(preview::WINDOW, "AzOS previews", theme::PREVIEW)
+                .activates(false)
+                .visible(false),
+            move || views::previews(previews.clone()),
         )
         .on_screens_change(system::place)
         .run();
