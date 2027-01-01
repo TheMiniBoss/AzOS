@@ -7,7 +7,7 @@ use veka::graphics::CornerRadii;
 use veka::prelude::*;
 use veka::ui::views::{KeyPressResult, stack};
 
-use crate::desktop::{Behind, Desktop, Panel, pin, show, toggle};
+use crate::desktop::{Behind, Desktop, Panel, pin, show, show_taskbar, toggle};
 use crate::system::{self, Power};
 use crate::theme;
 
@@ -287,11 +287,17 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
     component(move || {
         let typed = State::new(String::new());
         let focused = State::new(true);
-        let (open, apps, pins, behind) = desktop.with(|d| {
+        let (open, apps, pins, behind, taskbar) = desktop.with(|d| {
             let found = search(&d.apps, &typed.get())
                 .into_iter()
                 .map(|a| (a.clone(), d.icon(Some(&a.id), None)));
-            (d.open, found.collect::<Vec<_>>(), d.pins(), d.screen.clone())
+            (
+                d.open,
+                found.collect::<Vec<_>>(),
+                d.pins(),
+                d.screen.clone(),
+                d.taskbar,
+            )
         });
         let first = apps.first().map(|(app, _)| app.clone());
         let searching = !typed.get().trim().is_empty();
@@ -321,7 +327,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
         let content = VStack![spacing: Spacing::Medium;
             theme::tile(field),
             results.frame_flex(fill(), fill()),
-            footer(),
+            footer(&desktop, taskbar),
         ]
         .padding(Spacing::Large);
         // Each time, a fresh search.
@@ -371,18 +377,31 @@ fn grid(
 }
 
 /// Who is there, and the ways out.
-fn footer() -> Element {
+fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>) -> Element {
+    let mut power = vec![
+        Button("Lock", || system::power(Power::Lock)),
+        Button("Restart", || system::power(Power::Restart)),
+        Button("Shut down", || system::power(Power::Off)),
+        Divider(),
+    ];
+    if let Some(shown) = taskbar {
+        let desktop = desktop.clone();
+        let label = if shown {
+            "Hide Windows taskbar"
+        } else {
+            "Show Windows taskbar"
+        };
+        power.push(Button(label, move || {
+            show(&desktop, None);
+            show_taskbar(&desktop, !shown);
+        }));
+    }
+    power.push(Button("Quit AzOS", system::quit));
     HStack![spacing: Spacing::Small;
         SystemImage("person.crop.circle").font(Font::Title2),
         Text(system::user()).font_weight(Weight::Medium).line_limit(1),
         Spacer(),
-        MenuWithIcon("Power", "power", vec![
-            Button("Lock", || system::power(Power::Lock)),
-            Button("Restart", || system::power(Power::Restart)),
-            Button("Shut down", || system::power(Power::Off)),
-            Divider(),
-            Button("Quit AzOS", system::quit),
-        ])
+        MenuWithIcon("Power", "power", power)
         .label_style(LabelStyle::IconOnly),
     ]
     .into_element()

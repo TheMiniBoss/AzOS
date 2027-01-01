@@ -3,6 +3,8 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Name Keys -Namespace AzOS -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindow(string name, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr window);
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, System.UIntPtr extra);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint action, uint a, string b, uint how);
@@ -19,6 +21,8 @@ function Click($x, $y) {
     [AzOS.Keys]::SetCursorPos($x, $y) | Out-Null
     foreach ($button in 2, 4) { [AzOS.Keys]::mouse_event($button, 0, 0, 0, [UIntPtr]::Zero) }
 }
+
+function Test-Taskbar { [AzOS.Keys]::IsWindowVisible([AzOS.Keys]::FindWindow('Shell_TrayWnd', [NullString]::Value)) }
 
 # The machine shows a plain color: a picture of Windows shows what the matter does to it.
 $wallpaper = Get-ChildItem C:\Windows\Web -Recurse -Include *.jpg | Sort-Object Length -Descending | Select-Object -First 1
@@ -45,6 +49,19 @@ Get-Content $log
 Write-Host "Free area: $before, then $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
 $azos = Get-Process azos -ErrorAction SilentlyContinue
 $failed = $rescue.HasExited -or -not $azos -or (Get-Content $log)
+$hidden = -not (Test-Taskbar)
+
+# It crashes until the rescue program gives up: the taskbar must be back.
+for ($i = 0; $i -lt 60 -and -not $rescue.HasExited; $i++) {
+    Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 1
+}
+Start-Sleep 2
+$back = Test-Taskbar
+Save-Screen 'azos-after.png'
+Get-Content $log
 if (-not $rescue.HasExited) { $rescue.Kill() }
-if ($azos) { $azos | Stop-Process }
+Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
 if ($failed) { throw 'AzOS did not stay open without an error' }
+if (-not $hidden) { throw 'The taskbar was still there' }
+if (-not $back) { throw 'The taskbar did not come back' }

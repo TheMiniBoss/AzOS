@@ -38,15 +38,35 @@ impl Reserved {
         })
     }
 
-    /// Asks for `height` pixels at the edge of `screen`. Returns where they are: beside the taskbar when it
-    /// has the same edge. To call again when the screens change.
-    pub fn place(&mut self, screen: Area, height: i32) -> Area {
+    /// The strip at the very edge of `screen`, over the place the hidden taskbar keeps there. Only the rest is asked
+    /// for.
+    pub fn place_over(&mut self, screen: Area, height: i32) -> Area {
+        let whole = screen.strip(self.edge, height);
+        let mut data = self.asked(whole);
+        // SAFETY: `data` is a local that gives its own size.
+        unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut data) };
+        let kept = match self.edge {
+            Edge::Top => data.rc.top - screen.top,
+            Edge::Bottom => screen.bottom - data.rc.bottom,
+        };
+        self.place(screen, (height - kept).max(1));
+        whole
+    }
+
+    fn asked(&self, strip: Area) -> APPBARDATA {
         let mut data = data(self.window);
         data.uEdge = match self.edge {
             Edge::Top => ABE_TOP,
             Edge::Bottom => ABE_BOTTOM,
         };
-        data.rc = rect(screen.strip(self.edge, height));
+        data.rc = rect(strip);
+        data
+    }
+
+    /// Asks for `height` pixels at the edge of `screen`. Returns where they are: beside the taskbar when it
+    /// has the same edge. To call again when the screens change.
+    pub fn place(&mut self, screen: Area, height: i32) -> Area {
+        let mut data = self.asked(screen.strip(self.edge, height));
         // SAFETY: `data` is a local that gives its own size.
         unsafe { SHAppBarMessage(ABM_QUERYPOS, &mut data) };
         // Windows only moves the side at the edge.
@@ -164,6 +184,14 @@ mod tests {
             given,
             "the same place when nothing changed"
         );
+        drop(reserved);
+        assert_eq!(work_area(), before);
+
+        // Over the taskbar, which keeps its place: together, they take the height asked for.
+        let mut reserved = Reserved::new(window.0 as isize, Edge::Bottom).unwrap();
+        let given = reserved.place_over(screen, 88);
+        assert_eq!((given.top, given.bottom), (bottom - 88, bottom));
+        assert_eq!(work_area().bottom, bottom - 88);
         drop(reserved);
         assert_eq!(work_area(), before);
         // SAFETY: ours.

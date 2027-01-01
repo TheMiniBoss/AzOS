@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -16,12 +16,12 @@ use azos_windows::behind::{self, Wallpaper};
 use azos_windows::edge::Reserved;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
-use azos_windows::{apps, clock, status, windows};
+use azos_windows::{apps, clock, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, show, toggle};
+use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, saved_taskbar, show, toggle};
 use crate::theme;
 
 const ICON: u32 = 128;
@@ -42,6 +42,9 @@ thread_local! {
     static DESKTOP: RefCell<Option<Shared<Desktop>>> = const { RefCell::new(None) };
 }
 
+/// Whether AzOS takes the place of the taskbar.
+static REPLACES: AtomicBool = AtomicBool::new(false);
+
 /// The main screen, for the threads.
 static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 
@@ -50,6 +53,9 @@ pub fn start(desktop: &Shared<Desktop>) {
     desktop.update(|d| d.pins = saved_pins());
     DESKTOP.set(Some(desktop.clone()));
     if let Some(patient) = Patient::from_env() {
+        // Only under the rescue program, which shows the taskbar again whatever happens to AzOS.
+        desktop.update(|d| d.taskbar = Some(saved_taskbar()));
+        replace_taskbar(!saved_taskbar());
         let _ = patient.ready();
         let patient = std::sync::Arc::new(patient);
         thread::spawn(move || {
@@ -98,6 +104,10 @@ pub fn start(desktop: &Shared<Desktop>) {
     thread::spawn(move || {
         let (mut time, mut covered) = (None, false);
         loop {
+            // Explorer shows it again when it restarts.
+            if REPLACES.load(Ordering::Relaxed) && taskbar::is_shown() {
+                taskbar::show(false);
+            }
             let now = clock::now();
             if time != Some(now) {
                 time = Some(now);
@@ -226,8 +236,15 @@ pub fn close_outside() {
     });
 }
 
-/// The bar at the top and the Dock at the bottom of the main screen, above the taskbar. Maximized windows
-/// leave them their place.
+/// The Dock goes to the edge of the screen when the taskbar leaves it.
+pub fn replace_taskbar(on: bool) {
+    REPLACES.store(on, Ordering::Relaxed);
+    taskbar::show(!on);
+    place(&screens());
+}
+
+/// The bar at the top and the Dock at the bottom of the main screen, above the taskbar or in its place. Maximized
+/// windows leave them their room.
 pub fn place(screens: &[Screen]) {
     let Some(screen) = screens.iter().find(|s| s.primary) else {
         return;
@@ -271,6 +288,7 @@ fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Opti
         *reserved = told("the edge of the screen", Reserved::new(handle.hwnd.get(), edge));
     }
     let area = match reserved {
+        Some(reserved) if REPLACES.load(Ordering::Relaxed) => reserved.place_over(whole(screen), height),
         Some(reserved) => reserved.place(whole(screen), height),
         None => whole(screen).strip(edge, height),
     };
@@ -288,6 +306,9 @@ fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Opti
 /// Gives the edges of the screen back.
 pub fn stop() {
     drop(RUNNING.take());
+    if REPLACES.swap(false, Ordering::Relaxed) {
+        taskbar::show(true);
+    }
 }
 
 pub fn quit() {

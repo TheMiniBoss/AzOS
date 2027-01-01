@@ -23,6 +23,8 @@ pub struct Desktop {
     pub open: Option<Panel>,
     /// The apps the user pinned; `None` until the first change.
     pub pins: Option<Vec<String>>,
+    /// Whether the taskbar of Windows stays on screen; `None` when AzOS cannot hide it.
+    pub taskbar: Option<bool>,
     /// What is behind the bar and the Dock.
     pub wallpaper: Option<Behind>,
     /// What was on screen when the panel opened.
@@ -91,6 +93,18 @@ pub fn pin(desktop: &Shared<Desktop>, app: &str, on: bool) {
     }
     UserDefaults::standard().set(PINS, &pins.join("\n"));
     desktop.update(|d| d.pins = Some(pins));
+}
+
+const TASKBAR: &str = "taskbar";
+
+pub fn saved_taskbar() -> bool {
+    UserDefaults::standard().get(TASKBAR).unwrap_or(false)
+}
+
+pub fn show_taskbar(desktop: &Shared<Desktop>, shown: bool) {
+    UserDefaults::standard().set(TASKBAR, &shown);
+    desktop.update(|d| d.taskbar = Some(shown));
+    system::replace_taskbar(!shown);
 }
 
 /// Opens a panel, or closes the one on screen: there is one at a time.
