@@ -1,6 +1,9 @@
 //! What AzOS knows and decides. No call to Windows here: this crate builds and is tested on any system.
 
 pub mod apps;
+pub mod clock;
+pub mod dock;
+pub mod edge;
 pub mod rescue;
 pub mod shortcuts;
 pub mod status;

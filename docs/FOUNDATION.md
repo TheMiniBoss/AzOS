@@ -1,6 +1,6 @@
 # The Windows foundation of AzOS
 
-Status: approved on December 29, 2026. The five steps are built; it still has to be tried on a real PC.
+Status: approved on December 29, 2026. The five steps are built, and `azos-probe` works on a real PC.
 
 ## Goal
 
@@ -60,9 +60,8 @@ What it means for the foundation: `azos-rescue` is designed from step 4 on to st
 - `crates/azos-windows`: the calls to Windows, by subject.
 - `crates/azos-rescue`: the rescue program.
 - `crates/azos-probe`: a command that shows the live state in a terminal, to check the foundation without an interface.
-
-The `.vk` interface will read this data through `App::host_system` and be notified by `Refresher`, two entry points Veka
-already has.
+- `crates/azos`: the interface. It is written in Rust: since 0.127.4, another thread can change what Veka's views read
+  (`Shared::remote`), so the data needs no detour through `.vk`.
 
 ## Order
 

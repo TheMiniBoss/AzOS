@@ -2,8 +2,10 @@
 #![cfg(windows)]
 
 pub mod apps;
+pub mod clock;
 mod com;
 pub mod desktop;
+pub mod edge;
 pub mod rescue;
 pub mod shortcuts;
 pub mod status;

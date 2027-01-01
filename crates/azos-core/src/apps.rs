@@ -37,6 +37,43 @@ pub fn app_of<'a>(apps: &'a [App], window: &Window) -> Option<&'a App> {
     })
 }
 
+/// The apps whose name holds what is typed, whatever the capitals and accents: first those that start with it,
+/// then those with a word that does.
+pub fn search<'a>(apps: &'a [App], typed: &str) -> Vec<&'a App> {
+    let typed = plain(typed.trim());
+    let rank = |app: &App| {
+        let name = plain(&app.name);
+        if name.starts_with(&typed) {
+            Some(0)
+        } else if name
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|w| w.starts_with(&typed))
+        {
+            Some(1)
+        } else {
+            name.contains(&typed).then_some(2)
+        }
+    };
+    let mut found: Vec<(i32, &App)> = apps.iter().filter_map(|a| Some((rank(a)?, a))).collect();
+    // A stable sort: by name within a rank.
+    found.sort_by_key(|(rank, _)| *rank);
+    found.into_iter().map(|(_, app)| app).collect()
+}
+
+fn plain(text: &str) -> String {
+    let letter = |c: char| match c {
+        'à' | 'á' | 'â' | 'ä' | 'ã' | 'å' => 'a',
+        'ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' => 'i',
+        'ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'ö' | 'õ' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' => 'u',
+        c => c,
+    };
+    text.to_lowercase().chars().map(letter).collect()
+}
+
 /// A picture: RGBA, 8 bits, alpha not premultiplied, rows from the top. What Veka's `Image::from_rgba` takes.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Icon {
@@ -114,6 +151,24 @@ mod tests {
             apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(),
             ["Chrome", "veka"]
         );
+    }
+
+    #[test]
+    fn searches_by_the_start_of_words_first() {
+        let apps = tidy(
+            ["Codec", "Éditeur", "Visual Studio Code", "Xcode", "Paint"]
+                .map(|n| app(n, n, None))
+                .into(),
+        );
+        let found = |typed| {
+            search(&apps, typed)
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(found("code"), ["Codec", "Visual Studio Code", "Xcode"]);
+        assert_eq!(found(" edi"), ["Éditeur"]);
+        assert_eq!(found("").len(), 5);
     }
 
     #[test]

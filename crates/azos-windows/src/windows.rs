@@ -5,8 +5,11 @@ use std::ffi::c_void;
 use std::sync::mpsc;
 
 use azos_core::windows::{Snapshot, Window, WindowChange, WindowId, WindowList, WindowTraits};
-use windows::Win32::Foundation::{CloseHandle, E_ABORT, HWND, LPARAM, PROPERTYKEY, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, E_ABORT, HWND, LPARAM, PROPERTYKEY, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+};
 use windows::Win32::System::Threading::{
     GetCurrentThreadId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
@@ -16,11 +19,12 @@ use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyS
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor,
-    GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowThreadProcessId,
-    InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE,
-    PeekMessageW, PostMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer, ShowWindowAsync,
-    WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
+    GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
+    InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, KillTimer, MONITORINFOF_PRIMARY, MSG,
+    OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow,
+    SetTimer, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
 
@@ -152,6 +156,37 @@ fn app_id(hwnd: HWND) -> Option<String> {
         return None;
     }
     Some(value.to_string()).filter(|id| !id.is_empty())
+}
+
+/// Whether the window in use covers the whole main screen: a video, a game, a slide show. A bar hides then, as
+/// the taskbar does. A maximized window stops at the taskbar, so it is not one.
+pub fn fullscreen() -> bool {
+    // SAFETY: these functions accept any window, and the structures are locals that give their size.
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        let mut class = [0u16; 16];
+        let length = GetClassNameW(hwnd, &mut class).max(0) as usize;
+        // The desktop also covers the screen.
+        let desktop = ["Progman", "WorkerW"].contains(&String::from_utf16_lossy(&class[..length]).as_str());
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let mut window = RECT::default();
+        if hwnd.is_invalid()
+            || desktop
+            || GetWindowRect(hwnd, &mut window).is_err()
+            || !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info).as_bool()
+        {
+            return false;
+        }
+        let screen = info.rcMonitor;
+        info.dwFlags & MONITORINFOF_PRIMARY != 0
+            && window.left <= screen.left
+            && window.top <= screen.top
+            && window.right >= screen.right
+            && window.bottom >= screen.bottom
+    }
 }
 
 /// Brings a window in front, out of the dock if it was minimized. Windows refuses when AzOS itself is
