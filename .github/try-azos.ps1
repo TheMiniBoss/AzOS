@@ -125,8 +125,11 @@ $apps = [ordered]@{
 }
 $at = 40
 foreach ($app in $apps.Keys) {
+    $before_it = [AzOS.Keys]::GetForegroundWindow()
     try { & $apps[$app] } catch { Write-Host "No ${app}: $_"; continue }
-    Start-Sleep 8
+    # The first start of a browser takes its time, and it may open a window after another.
+    for ($i = 0; $i -lt 40 -and [AzOS.Keys]::GetForegroundWindow() -in $before_it, 0; $i++) { Start-Sleep 1 }
+    Start-Sleep 5
     $window = [AzOS.Keys]::GetForegroundWindow()
     Write-Host "$app is $window"
     Move-Window $window $at ($at + 10) 700 460
