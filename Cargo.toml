@@ -12,7 +12,7 @@ publish = false
 [workspace.dependencies]
 azos-core = { path = "crates/azos-core" }
 azos-windows = { path = "crates/azos-windows" }
-veka = { git = "https://github.com/TheMiniBoss/Veka", tag = "v0.127.6-261229.10" }
+veka = { git = "https://github.com/TheMiniBoss/Veka", rev = "169328dd03c286c74425eaaf9c905e61c128adec" }
 # The same version as Veka, so that both share one build of it.
 windows = "0.62"
 windows-core = "0.62"

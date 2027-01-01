@@ -2,13 +2,17 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::sync::mpsc;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, mpsc};
 use std::thread;
 use std::time::Duration;
 
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::windows::{WindowChange, WindowId};
+use azos_windows::behind::{self, Wallpaper};
 use azos_windows::edge::Reserved;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
@@ -17,7 +21,7 @@ use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::desktop::{Desktop, show_launcher};
+use crate::desktop::{Behind, Desktop, Panel, image, saved_pins, show, toggle};
 use crate::theme;
 
 const ICON: u32 = 128;
@@ -34,10 +38,17 @@ struct Running {
 
 thread_local! {
     static RUNNING: RefCell<Running> = RefCell::default();
+    /// For what comes from another thread.
+    static DESKTOP: RefCell<Option<Shared<Desktop>>> = const { RefCell::new(None) };
 }
+
+/// The main screen, for the threads.
+static SCREEN: Mutex<Option<Screen>> = Mutex::new(None);
 
 /// AzOS is on screen: follows Windows from now on.
 pub fn start(desktop: &Shared<Desktop>) {
+    desktop.update(|d| d.pins = saved_pins());
+    DESKTOP.set(Some(desktop.clone()));
     if let Some(patient) = Patient::from_env() {
         let _ = patient.ready();
         let patient = std::sync::Arc::new(patient);
@@ -70,7 +81,7 @@ pub fn start(desktop: &Shared<Desktop>) {
     });
     let remote = desktop.remote();
     let status = status::Watcher::new(move |now| remote.update(move |d| d.status = Some(now)));
-    let shortcuts = shortcut(desktop);
+    let shortcuts = shortcut();
     RUNNING.with_borrow_mut(|r| {
         r._windows = told("the windows", windows);
         r._status = told("the status", status);
@@ -79,6 +90,9 @@ pub fn start(desktop: &Shared<Desktop>) {
 
     let remote = desktop.remote();
     thread::spawn(move || read_apps(&remote, &wanted));
+
+    let remote = desktop.remote();
+    thread::spawn(move || follow_wallpaper(&remote));
 
     let remote = desktop.remote();
     thread::spawn(move || {
@@ -113,17 +127,13 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
         .ok()
 }
 
-/// Ctrl+Alt+Space opens and closes the launcher.
-fn shortcut(desktop: &Shared<Desktop>) -> Option<Shortcuts> {
+/// Ctrl+Alt+Space opens and closes the start panel.
+fn shortcut() -> Option<Shortcuts> {
     let keys = "Ctrl+Alt+Space".parse().expect("a valid shortcut");
-    // The value stays on the main thread; its remote finds it there.
-    thread_local!(static DESKTOP: RefCell<Option<Shared<Desktop>>> = const { RefCell::new(None) });
-    DESKTOP.set(Some(desktop.clone()));
     let held = Shortcuts::new(vec![keys], |_| {
         run_on_main_thread(|| {
             if let Some(desktop) = DESKTOP.with_borrow(Clone::clone) {
-                let open = desktop.with(|d| d.launcher);
-                show_launcher(&desktop, !open);
+                toggle(&desktop, Panel::Start);
             }
         });
     });
@@ -156,37 +166,113 @@ fn read_apps(desktop: &veka::ui::SharedRemote<Desktop>, wanted: &mpsc::Receiver<
     wanted.iter().for_each(program);
 }
 
+/// Follows the wallpaper of the main screen.
+fn follow_wallpaper(desktop: &veka::ui::SharedRemote<Desktop>) {
+    let (mut shown, mut said) = (None, false);
+    loop {
+        let screen = SCREEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let read = Wallpaper::now().and_then(|now| {
+            let wanted = screen.map(|s| (now, s));
+            if wanted.is_none() || wanted == shown {
+                return Ok(());
+            }
+            if let Some((wallpaper, screen)) = &wanted {
+                let area = whole(screen);
+                let size = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
+                let (picture, frame) = (wallpaper.picture(size)?, screen.frame);
+                desktop.update(move |d| d.wallpaper = image(picture).map(|i| (i, frame)));
+            }
+            shown = wanted;
+            Ok(())
+        });
+        if !said && told("the wallpaper", read).is_none() {
+            said = true;
+        }
+        thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// What a panel is about to cover: the screen as it is now.
+pub fn behind_panel() -> Option<Behind> {
+    let screen = SCREEN.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let picture = told("the screen", behind::screen(whole(&screen)))?;
+    Some((image(picture)?, screen.frame))
+}
+
+/// A click in another app closes the panel.
+pub fn close_outside() {
+    static OPENED: AtomicU32 = AtomicU32::new(0);
+    let this = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
+    thread::spawn(move || {
+        let (mut ours, mut waits) = (false, 0);
+        loop {
+            thread::sleep(Duration::from_millis(150));
+            let now = windows::ours_in_front();
+            if ours && !now {
+                break;
+            }
+            ours |= now;
+            waits += 1;
+            // Another panel has opened since, or Windows did not give the keyboard to this one.
+            if OPENED.load(Ordering::Relaxed) != this || (!ours && waits > 20) {
+                return;
+            }
+        }
+        run_on_main_thread(|| {
+            if let Some(desktop) = DESKTOP.with_borrow(Clone::clone) {
+                show(&desktop, None);
+            }
+        });
+    });
+}
+
 /// The bar at the top and the Dock at the bottom of the main screen, above the taskbar. Maximized windows
 /// leave them their place.
 pub fn place(screens: &[Screen]) {
     let Some(screen) = screens.iter().find(|s| s.primary) else {
         return;
     };
-    set_window_frame_on("launcher", screen, theme::launcher_frame(screen.work_area));
+    *SCREEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(screen.clone());
     RUNNING.with_borrow_mut(|r| {
-        put(screen, "bar", Edge::Top, theme::BAR, &mut r.bar);
-        put(screen, "dock", Edge::Bottom, theme::DOCK, &mut r.dock);
+        let bar = put(screen, "bar", Edge::Top, theme::BAR, &mut r.bar);
+        let dock = put(screen, "dock", Edge::Bottom, theme::DOCK, &mut r.dock);
+        let free = Rect::new(
+            screen.frame.x(),
+            bar.max_y(),
+            screen.frame.width(),
+            dock.y() - bar.max_y(),
+        );
+        set_window_frame_on(Panel::Start.window(), screen, theme::start_frame(free));
+        set_window_frame_on(Panel::Quick.window(), screen, theme::quick_frame(free));
     });
 }
 
-fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Option<Reserved>) {
-    // The frames of Veka are in points of their own screen.
-    let pixels = |points: f32| (points * screen.scale).round() as i32;
+/// The frames of Veka are in points of their own screen.
+fn pixels(points: f32, screen: &Screen) -> i32 {
+    (points * screen.scale).round() as i32
+}
+
+fn whole(screen: &Screen) -> Area {
     let f = screen.frame;
-    let whole = Area {
-        left: pixels(f.x()),
-        top: pixels(f.y()),
-        right: pixels(f.max_x()),
-        bottom: pixels(f.max_y()),
-    };
+    Area {
+        left: pixels(f.x(), screen),
+        top: pixels(f.y(), screen),
+        right: pixels(f.max_x(), screen),
+        bottom: pixels(f.max_y(), screen),
+    }
+}
+
+/// Gives the place of the window, in points.
+fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Option<Reserved>) -> Rect {
+    let height = pixels(height, screen);
     if reserved.is_none()
         && let Some(RawWindowHandle::Win32(handle)) = veka::window_handle(name)
     {
         *reserved = told("the edge of the screen", Reserved::new(handle.hwnd.get(), edge));
     }
     let area = match reserved {
-        Some(reserved) => reserved.place(whole, pixels(height)),
-        None => whole.strip(edge, pixels(height)),
+        Some(reserved) => reserved.place(whole(screen), height),
+        None => whole(screen).strip(edge, height),
     };
     let points = |pixels: i32| pixels as f32 / screen.scale;
     let frame = Rect::new(
@@ -196,6 +282,7 @@ fn put(screen: &Screen, name: &str, edge: Edge, height: f32, reserved: &mut Opti
         points(area.bottom - area.top),
     );
     set_window_frame_on(name, screen, frame);
+    frame
 }
 
 /// Gives the edges of the screen back.
@@ -211,11 +298,39 @@ pub fn set_muted(muted: bool) {
     let _ = told("the volume", status::set_muted(muted));
 }
 
+pub fn set_volume(volume: u8) {
+    let _ = told("the volume", status::set_volume(volume));
+}
+
+pub enum Power {
+    Lock,
+    Restart,
+    Off,
+}
+
+pub fn power(action: Power) {
+    let (program, arguments) = match action {
+        Power::Lock => ("rundll32.exe", ["user32.dll,LockWorkStation"].as_slice()),
+        Power::Restart => ("shutdown.exe", ["/r", "/t", "0"].as_slice()),
+        Power::Off => ("shutdown.exe", ["/s", "/t", "0"].as_slice()),
+    };
+    // No console window.
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = Command::new(program);
+    let started = command.args(arguments).creation_flags(CREATE_NO_WINDOW).spawn();
+    let _ = told("Windows", started);
+}
+
+pub fn user() -> String {
+    std::env::var("USERNAME").unwrap_or_default()
+}
+
 pub fn click(click: Click) {
     // On this thread, which has just had the click: Windows lets only such an app bring a window in front.
     let _ = told(
         "the window",
         match click {
+            Click::Launch(app) => return launch(app),
             Click::Activate(window) => windows::activate(window),
             Click::Minimize(window) => windows::minimize(window),
         },
@@ -228,8 +343,7 @@ pub fn close(windows: &[WindowId]) {
     }
 }
 
-pub fn launch(app: &str) {
-    let app = app.to_string();
+fn launch(app: String) {
     // Some apps take seconds to answer.
     thread::spawn(move || told("the app", apps::launch(&app)));
 }

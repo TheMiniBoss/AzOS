@@ -13,19 +13,53 @@ pub struct Clock {
     pub minute: u16,
 }
 
+const DAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+
+impl Clock {
+    fn words(&self) -> (&'static str, &'static str) {
+        let day = DAYS[usize::from(self.weekday) % 7];
+        (day, MONTHS[usize::from(self.month.max(1) - 1) % 12])
+    }
+
+    /// `09:05`.
+    pub fn time(&self) -> String {
+        format!("{:02}:{:02}", self.hour, self.minute)
+    }
+
+    /// `Friday 1 January`.
+    pub fn date(&self) -> String {
+        let (day, month) = self.words();
+        format!("{day} {} {month}", self.day)
+    }
+}
+
+/// `Fri 1 Jan  09:05`.
 impl fmt::Display for Clock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-        const MONTHS: [&str; 12] = [
-            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-        ];
-        let day = DAYS[usize::from(self.weekday) % 7];
-        let month = MONTHS[usize::from(self.month.max(1) - 1) % 12];
-        write!(
-            f,
-            "{day} {} {month}  {:02}:{:02}",
-            self.day, self.hour, self.minute
-        )
+        let (day, month) = self.words();
+        write!(f, "{} {} {}  {}", &day[..3], self.day, &month[..3], self.time())
     }
 }
 
@@ -41,5 +75,6 @@ mod tests {
             minute: 5,
         };
         assert_eq!(clock.to_string(), "Fri 1 Jan  09:05");
+        assert_eq!(clock.date(), "Friday 1 January");
     }
 }

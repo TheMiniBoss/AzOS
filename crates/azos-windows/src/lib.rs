@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 pub mod apps;
+pub mod behind;
 pub mod clock;
 mod com;
 pub mod desktop;

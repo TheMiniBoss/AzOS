@@ -1,4 +1,4 @@
-//! AzOS: the bar, the Dock and the launcher, over the desktop of Windows.
+//! AzOS: the bar, the Dock and their panels, over the desktop of Windows.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -11,7 +11,7 @@ mod views;
 
 use veka::prelude::*;
 
-use desktop::Desktop;
+use desktop::{Desktop, Panel};
 
 /// A window of the shell: over the apps, and in no list of windows.
 fn shell(id: &str, title: &str, size: Size) -> Window {
@@ -27,8 +27,8 @@ fn shell(id: &str, title: &str, size: Size) -> Window {
 
 fn main() {
     let desktop = Shared::new(Desktop::default());
-    let (bar, dock, launcher) = (desktop.clone(), desktop.clone(), desktop.clone());
-    let started = desktop.clone();
+    let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
+    let (start, quick) = (desktop.clone(), desktop);
     let width = screens()
         .iter()
         .find(|s| s.primary)
@@ -36,7 +36,7 @@ fn main() {
 
     let result = App::new()
         .app_id("AzOS")
-        // The launcher is a grid of apps: each one is a button.
+        // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
         .activation_policy(ActivationPolicy::Accessory)
         .window_with(
@@ -51,8 +51,12 @@ fn main() {
             move || views::dock(dock.clone()).on_appear(|| system::place(&screens())),
         )
         .window_with(
-            shell("launcher", "AzOS launcher", theme::LAUNCHER).visible(false),
-            move || views::launcher(launcher.clone()),
+            shell(Panel::Start.window(), "AzOS start", theme::START).visible(false),
+            move || views::start(start.clone()),
+        )
+        .window_with(
+            shell(Panel::Quick.window(), "AzOS quick settings", theme::QUICK).visible(false),
+            move || views::quick(quick.clone()),
         )
         .on_screens_change(system::place)
         .run();

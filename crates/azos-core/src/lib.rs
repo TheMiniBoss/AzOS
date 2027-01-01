@@ -8,4 +8,5 @@ pub mod rescue;
 pub mod shortcuts;
 pub mod status;
 pub mod system;
+pub mod wallpaper;
 pub mod windows;

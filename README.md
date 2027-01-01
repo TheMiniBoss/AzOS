@@ -3,7 +3,7 @@
 A desktop for Windows 11, drawn with [Veka](https://github.com/TheMiniBoss/Veka). Windows keeps the kernel, the drivers
 and the apps; AzOS replaces what you see.
 
-Status: a first bar, Dock and launcher over the foundation, whose plan is in [`docs/FOUNDATION.md`](docs/FOUNDATION.md).
+Status: a first bar and Dock, with a start panel and quick settings, over the foundation, whose plan is in [`docs/FOUNDATION.md`](docs/FOUNDATION.md).
 
 ## Rules
 
@@ -14,7 +14,13 @@ Status: a first bar, Dock and launcher over the foundation, whose plan is in [`d
 ## Try AzOS
 
 Each CI run comes with the programs (GitHub, **Actions** tab, `azos` artifact). Start `azos-rescue azos.exe`, which watches
-over AzOS, or `azos.exe` alone. Ctrl+Alt+Space opens the launcher, and **Quit AzOS** is in it.
+over AzOS, or `azos.exe` alone. Ctrl+Alt+Space opens the start panel. **Quit AzOS** is in its power menu.
+
+It joins two ways of working. From one, a thin bar at the top with the app in use and a floating Dock whose icons grow
+under the pointer. From the other, a start panel over the Dock that searches as you type, apps to pin with a right click,
+a mark under the open ones, and quick settings in the corner. All of it lies on the matter of Veka's popovers, which bends
+what is behind: the wallpaper under the bar and the Dock, and the screen as it was when a panel opens. That picture stays
+in memory until the next one.
 
 AzOS opens beside the Windows taskbar and changes no setting: once it is closed, everything is as before. Its whole look
 is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).

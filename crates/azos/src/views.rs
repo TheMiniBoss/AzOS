@@ -1,167 +1,267 @@
-//! The bar, the Dock and the launcher.
+//! The bar, the Dock and their panels: start and quick settings.
 
-use azos_core::apps::{App, search};
-use azos_core::dock::Item;
-use azos_core::status::{Network, Status};
+use azos_core::apps::{App, SETTINGS, search};
+use azos_core::dock::{Click, Item};
+use azos_core::status::{Battery, Network, Sound, Status};
+use veka::graphics::CornerRadii;
 use veka::prelude::*;
 use veka::ui::views::{KeyPressResult, stack};
 
-use crate::desktop::{Desktop, show_launcher};
-use crate::{system, theme};
-
-pub fn bar(desktop: Shared<Desktop>) -> Element {
-    component(move || {
-        let (status, clock, name) = desktop.with(|d| {
-            let active = d.dock().into_iter().find(|i| i.active.is_some());
-            (d.status, d.clock.to_string(), active.map(|i| i.name))
-        });
-        let right = match status {
-            Some(s) => status_view(s),
-            None => HStack![].into_element(),
-        };
-        let content = HStack![spacing: Spacing::Large;
-            Text(name.unwrap_or_else(|| "AzOS".into())).font_weight(Weight::SemiBold).line_limit(1),
-            Spacer(),
-            right,
-            Text(clock).numeric(),
-        ]
-        .font(Font::Footnote)
-        .padding_hv(Spacing::Medium, 0.0)
-        .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY));
-        theme::strip(content).theme(theme::theme())
-    })
-}
-
-fn status_view(status: Status) -> Element {
-    let (network, network_name) = match status.network {
-        Network::Offline => ("wifi.slash", "Offline"),
-        Network::Limited => ("wifi", "Connected without Internet"),
-        Network::Internet => ("wifi", "Connected"),
-    };
-    let mut parts = vec![
-        SystemImage(network)
-            .accessibility_label(network_name)
-            .help(network_name)
-            .opacity(if status.network == Network::Limited {
-                0.5
-            } else {
-                1.0
-            }),
-    ];
-    if let Some(sound) = status.sound {
-        let symbol = match sound.volume {
-            _ if sound.muted => "speaker.slash",
-            0..=33 => "speaker.wave.1",
-            34..=66 => "speaker.wave.2",
-            _ => "speaker.wave.3",
-        };
-        let help = if sound.muted { "Unmute" } else { "Mute" };
-        let label =
-            HStack![spacing: Spacing::Xs; SystemImage(symbol), Text(format!("{}%", sound.volume)).numeric()];
-        parts.push(
-            ButtonWith(label.foreground(Token::Foreground), move || {
-                system::set_muted(!sound.muted)
-            })
-            .button_style(ButtonStyle::Plain)
-            .accessibility_label(help)
-            .help(help),
-        );
-    }
-    if let Some(battery) = status.battery {
-        let symbol = match battery.level {
-            _ if battery.plugged => "battery.100.bolt",
-            0..=10 => "battery.0",
-            11..=35 => "battery.25",
-            36..=60 => "battery.50",
-            61..=85 => "battery.75",
-            _ => "battery.100",
-        };
-        parts.push(
-            HStack![spacing: Spacing::Xs; SystemImage(symbol), Text(format!("{}%", battery.level)).numeric()]
-                .into_element(),
-        );
-    }
-    row(parts, Spacing::Large)
-}
+use crate::desktop::{Behind, Desktop, Panel, pin, show, toggle};
+use crate::system::{self, Power};
+use crate::theme;
 
 fn row(views: Vec<Element>, spacing: Spacing) -> Element {
     stack(Axis::Horizontal, spacing, views)
 }
 
+fn fill() -> Flex {
+    Flex::new().max(f32::INFINITY)
+}
+
+/// The root of a window: its theme, and what its matter bends.
+fn root(content: Element, behind: Option<Behind>) -> Element {
+    thread_local!(static NOTHING: ImageData = ImageData::from_rgba(1, 1, vec![0; 4]).expect("one pixel"));
+    // Always there, so that the views stay the same ones when the picture comes.
+    let (picture, frame) = behind.unwrap_or_else(|| (NOTHING.with(Clone::clone), Rect::default()));
+    content.theme(theme::theme()).behind_window(&picture, frame)
+}
+
+/// A button that is only its content, lit under the pointer.
+fn plain(content: impl Into<Element>, on: bool, radius: f32, action: impl FnMut() + 'static) -> Element {
+    let content = content.into();
+    let action = std::rc::Rc::new(std::cell::RefCell::new(action));
+    component(move || {
+        let over = State::new(false);
+        let action = action.clone();
+        ButtonWith(
+            theme::lit(content.clone(), on || over.get(), radius).foreground(Token::Foreground),
+            move || (action.borrow_mut())(),
+        )
+        .button_style(ButtonStyle::Plain)
+        .on_hover(move |on| over.set(on))
+    })
+}
+
+// The bar
+
+pub fn bar(desktop: Shared<Desktop>) -> Element {
+    component(move || {
+        let (status, clock, active, open, behind) = desktop.with(|d| {
+            let item = d.dock().into_iter().find(|i| i.active.is_some());
+            let active = item.map(|i| {
+                let window = d.windows.windows().iter().find(|w| Some(w.id) == i.active);
+                (i.name, window.map(|w| w.title.clone()).unwrap_or_default())
+            });
+            (d.status, d.clock.to_string(), active, d.open, d.wallpaper.clone())
+        });
+        let (name, title) = active.unwrap_or_else(|| ("AzOS".into(), String::new()));
+        let corner = HStack![spacing: Spacing::Medium;
+            status.map_or_else(|| HStack![].into_element(), symbols),
+            Text(clock).numeric(),
+        ]
+        .padding_hv(Spacing::Small, 0.0)
+        .frame_flex(Flex::new(), fill());
+        let opener = desktop.clone();
+        let content = HStack![spacing: Spacing::Small;
+            Text(name).font_weight(Weight::SemiBold).line_limit(1),
+            Text(title).foreground(Token::Foreground.secondary()).line_limit(1),
+            Spacer(),
+            plain(corner, open == Some(Panel::Quick), 8.0, move || toggle(&opener, Panel::Quick))
+                .accessibility_label("Quick settings"),
+        ]
+        .font(Font::Footnote)
+        .padding_insets(Insets {
+            leading: 14.0,
+            trailing: 4.0,
+            top: 3.0,
+            bottom: 3.0,
+        })
+        .frame_flex(fill(), fill());
+        root(theme::strip(content), behind)
+    })
+}
+
+fn symbols(status: Status) -> Element {
+    let mut parts = vec![network(status.network).0];
+    parts.extend(status.sound.map(|s| SystemImage(speaker(s))));
+    parts.extend(status.battery.map(|b| SystemImage(level(b))));
+    row(parts, Spacing::Small)
+}
+
+fn network(network: Network) -> (Element, &'static str) {
+    let (symbol, name) = match network {
+        Network::Offline => ("wifi.slash", "Offline"),
+        Network::Limited => ("wifi", "No Internet"),
+        Network::Internet => ("wifi", "Connected"),
+    };
+    let faded = if network == Network::Limited { 0.5 } else { 1.0 };
+    (SystemImage(symbol).opacity(faded).accessibility_label(name), name)
+}
+
+fn speaker(sound: Sound) -> &'static str {
+    match sound.volume {
+        _ if sound.muted => "speaker.slash",
+        0..=33 => "speaker.wave.1",
+        34..=66 => "speaker.wave.2",
+        _ => "speaker.wave.3",
+    }
+}
+
+fn level(battery: Battery) -> &'static str {
+    match battery.level {
+        _ if battery.plugged => "battery.100.bolt",
+        0..=10 => "battery.0",
+        11..=35 => "battery.25",
+        36..=60 => "battery.50",
+        61..=85 => "battery.75",
+        _ => "battery.100",
+    }
+}
+
+// The Dock
+
 pub fn dock(desktop: Shared<Desktop>) -> Element {
     component(move || {
-        let (items, launcher) = desktop.with(|d| {
+        let (items, open, behind) = desktop.with(|d| {
             let items = d.dock().into_iter().map(|i| {
                 let icon = d.icon(i.app.as_deref(), i.program.as_deref());
                 (i, icon)
             });
-            (items.collect::<Vec<_>>(), d.launcher)
+            (items.collect::<Vec<_>>(), d.open, d.wallpaper.clone())
         });
         // They shrink rather than leave the screen.
         let width = screens()
             .iter()
             .find(|s| s.primary)
             .map_or(1280.0, |s| s.frame.width());
-        let side = ((width - 80.0) / (items.len() + 1) as f32 - 12.0).clamp(20.0, theme::DOCK_ICON);
+        let side = ((width - 80.0) / (items.len() + 1) as f32 - 10.0).clamp(20.0, theme::DOCK_ICON);
         let opener = desktop.clone();
-        let mut tiles = vec![tile(
-            "Apps",
-            SystemImage("square.grid.3x3").font(Font::System {
-                size: side * 0.6,
-                weight: Weight::Regular,
+        let mut tiles = vec![
+            tile("Start", mark(side), side, Mark::None, move || {
+                toggle(&opener, Panel::Start)
             }),
-            side,
-            launcher,
-            0,
-            move || show_launcher(&opener, !launcher),
-        )];
+            Rectangle()
+                .fill(Token::Foreground.opacity(0.18))
+                .frame(1, side * 0.8)
+                .padding_hv(4.0, 0.0),
+        ];
+        // The start panel is in use as an app is.
+        let starting = open == Some(Panel::Start);
         for (item, icon) in items {
-            tiles.push(dock_item(item, icon, side).id(tiles.len() as i64));
+            tiles.push(dock_item(&desktop, item, icon, side, starting));
         }
-        let content = row(tiles, Spacing::Xs).padding(Spacing::Small);
-        theme::surface(content, 24.0, false)
-            .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY))
-            .theme(theme::theme())
+        let content = row(tiles, Spacing::Xxs).padding(Spacing::Small);
+        let island = theme::island(content).frame_flex(fill(), fill());
+        root(island, behind)
     })
 }
 
-fn dock_item(item: Item, icon: Option<ImageData>, side: f32) -> Element {
+/// The mark of AzOS: its waves.
+fn mark(side: f32) -> Element {
+    let waves = Canvas(|cx, size| {
+        let (w, h) = (size.width, size.height);
+        for (i, alpha) in [0.55, 1.0, 0.75].into_iter().enumerate() {
+            let y = h * (0.34 + 0.17 * i as f32);
+            let mut path = Path::new();
+            path.move_to(Point::new(w * 0.2, y));
+            path.cubic_to(
+                Point::new(w * 0.4, y - h * 0.16),
+                Point::new(w * 0.58, y + h * 0.17),
+                Point::new(w * 0.8, y - h * 0.02),
+            );
+            let style = StrokeStyle::new(h * 0.085).cap(LineCap::Round);
+            cx.stroke_with(path, Color::White.opacity(alpha), style);
+        }
+    });
+    let colors = [0x35C8FF, 0x2F7BFF, 0x8A4DFF].map(Color::hex);
+    waves
+        .frame(side, side)
+        .allows_hit_testing(false)
+        .background_shape(
+            LinearGradient::new(colors)
+                .from(UnitPoint::TOP_LEADING)
+                .to(UnitPoint::BOTTOM_TRAILING),
+            Shape::RoundedRectangle(CornerRadii::all(side * 0.26)),
+        )
+}
+
+/// What is under an icon.
+#[derive(Clone, Copy, PartialEq)]
+enum Mark {
+    None,
+    Open,
+    Active,
+}
+
+fn dock_item(
+    desktop: &Shared<Desktop>,
+    item: Item,
+    icon: Option<ImageData>,
+    side: f32,
+    starting: bool,
+) -> Element {
     let picture = icon_view(icon, &item.name, side);
-    let (name, active, windows) = (item.name.clone(), item.active.is_some(), item.windows.len());
-    let closing = item.windows.clone();
-    tile(&name, picture, side, active, windows, move || {
+    let under = match (&item.active, item.windows.is_empty()) {
+        (Some(_), _) if !starting => Mark::Active,
+        (_, false) => Mark::Open,
+        _ => Mark::None,
+    };
+    let mut menu = Vec::new();
+    if let Some(app) = item.app.clone() {
+        let (desktop, pinned) = (desktop.clone(), item.pinned);
+        let label = if pinned { "Unpin from Dock" } else { "Pin to Dock" };
+        menu.push(Button(label, move || pin(&desktop, &app, !pinned)));
+    }
+    if !item.windows.is_empty() {
+        let windows = item.windows.clone();
+        let label = if windows.len() > 1 {
+            "Close all windows"
+        } else {
+            "Close"
+        };
+        menu.push(Button(label, move || system::close(&windows)));
+    }
+    let (name, key, desktop) = (item.name.clone(), item.key.clone(), desktop.clone());
+    tile(&name, picture, side, under, move || {
         if let Some(click) = item.click() {
+            show(&desktop, None);
             system::click(click);
         }
     })
-    .context_menu(vec![Button(
-        if windows > 1 { "Close all windows" } else { "Close" },
-        move || system::close(&closing),
-    )])
+    .context_menu(menu)
+    .id(key)
 }
 
-/// A picture to click, with a dot for each open window (three at most).
-fn tile(
-    name: &str,
-    picture: Element,
-    side: f32,
-    lit: bool,
-    windows: usize,
-    action: impl FnMut() + 'static,
-) -> Element {
-    let dots = (0..windows.min(3)).map(|_| Circle().fill(Token::Foreground.secondary()).frame(4, 4));
-    let content = VStack![spacing: 2;
-        picture.frame(side, side),
-        row(dots.collect(), Spacing::Xxs).frame(side, 4),
-    ]
-    .padding(4);
-    ButtonWith(
-        theme::lit(content, lit, 14.0).foreground(Token::Foreground),
-        action,
-    )
-    .button_style(ButtonStyle::Plain)
-    .accessibility_label(name)
-    .help(name)
+/// An icon to click, that grows under the pointer, with a mark under it.
+fn tile(name: &str, picture: Element, side: f32, under: Mark, action: impl FnMut() + 'static) -> Element {
+    let name = name.to_string();
+    let action = std::rc::Rc::new(std::cell::RefCell::new(action));
+    component(move || {
+        let over = State::new(false);
+        let action = action.clone();
+        let (width, color) = match under {
+            Mark::None => (4.0_f32, Color::Clear.into()),
+            Mark::Open => (4.0, Paint::from(Token::Foreground.opacity(0.55))),
+            Mark::Active => (16.0, Token::Tint.into()),
+        };
+        let (grown, up) = if over.get() { (1.14, -3.0) } else { (1.0, 0.0) };
+        let content = VStack![spacing: 4;
+            picture.clone()
+                .frame(side, side)
+                .scale_effect(grown)
+                .offset(0.0, up)
+                .animation(Animation::snappy(), over.get()),
+            Capsule().fill(color).frame(width, 4).animation(Animation::snappy(), width.to_bits()),
+        ];
+        ButtonWith(content, move || (action.borrow_mut())())
+            .button_style(ButtonStyle::Plain)
+            .accessibility_label(name.clone())
+            .help(name.clone())
+            // Exactly: a plain button takes margins where it is free to.
+            .frame(side + 10.0, side + 8.0)
+            .on_hover(move |on| over.set(on))
+    })
 }
 
 /// The icon of an app, or its first letter until it is read.
@@ -181,87 +281,209 @@ fn icon_view(icon: Option<ImageData>, name: &str, side: f32) -> Element {
     }
 }
 
-pub fn launcher(desktop: Shared<Desktop>) -> Element {
+// The start panel
+
+pub fn start(desktop: Shared<Desktop>) -> Element {
     component(move || {
         let typed = State::new(String::new());
         let focused = State::new(true);
-        let (open, apps) = desktop.with(|d| {
+        let (open, apps, pins, behind) = desktop.with(|d| {
             let found = search(&d.apps, &typed.get())
                 .into_iter()
                 .map(|a| (a.clone(), d.icon(Some(&a.id), None)));
-            (d.launcher, found.collect::<Vec<_>>())
+            (d.open, found.collect::<Vec<_>>(), d.pins(), d.screen.clone())
         });
         let first = apps.first().map(|(app, _)| app.clone());
         let searching = !typed.get().trim().is_empty();
-        let nothing = apps.is_empty();
-
-        let start = {
-            let desktop = desktop.clone();
-            move |app: &App| {
-                system::launch(&app.id);
-                show_launcher(&desktop, false);
-            }
+        let results = if apps.is_empty() {
+            Text("No app with this name").foreground(Token::Foreground.secondary())
+        } else {
+            grid(&desktop, apps, &pins, searching)
         };
-        let submit = start.clone();
-        let close = desktop.clone();
+        let (submit, close) = (desktop.clone(), desktop.clone());
         let field = HStack![spacing: Spacing::Small;
-            SystemImage("magnifyingglass"),
+            SystemImage("magnifyingglass").foreground(Token::Foreground.secondary()),
             TextField("Search apps", typed)
                 .text_field_style_plain(true)
                 .focused(focused)
                 .on_submit(move || {
                     if let Some(app) = &first {
-                        submit(app);
+                        launch(&submit, &app.id);
                     }
                 })
                 .on_key_press(KeyEquivalent::Escape, move |_| {
-                    show_launcher(&close, false);
+                    show(&close, None);
                     KeyPressResult::Handled
                 }),
-            Button("Quit AzOS", system::quit).font(Font::Body),
         ]
         .font(Font::Title3)
-        .padding(Spacing::Large);
-
-        let rows: Vec<_> = apps.into_iter().enumerate().collect();
-        let grid = LazyVGrid(
-            vec![GridItem::adaptive(112.0)],
-            ForEach(rows, move |(i, (app, icon))| {
-                let (start, chosen) = (start.clone(), app.clone());
-                let content = VStack![spacing: Spacing::Small;
-                    icon_view(icon.clone(), &app.name, theme::LAUNCHER_ICON),
-                    Text(app.name.clone()).font(Font::Footnote).line_limit(1),
-                ]
-                .padding(Spacing::Small)
-                .frame_flex(Flex::new().max(f32::INFINITY), Flex::new());
-                // The one Enter opens.
-                ButtonWith(
-                    theme::lit(content, searching && *i == 0, 16.0).foreground(Token::Foreground),
-                    move || start(&chosen),
-                )
-                .button_style(ButtonStyle::Plain)
-                .accessibility_label(app.name.clone())
-                .id(app.id.clone())
-            }),
-        )
-        .spacing(Spacing::Small);
-        let results = if nothing {
-            Text("No app with this name").foreground(Token::Foreground.secondary())
-        } else {
-            ScrollView![grid.into_element().padding(Spacing::Small)]
-        };
-        let content = VStack![spacing: 0;
-            field,
-            results.frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY)),
+        .padding_hv(Spacing::Large, Spacing::Medium);
+        let content = VStack![spacing: Spacing::Medium;
+            theme::tile(field),
+            results.frame_flex(fill(), fill()),
+            footer(),
         ]
-        .padding(Spacing::Small);
-        theme::surface(content, 28.0, true)
-            .padding(Spacing::Small)
-            // Each time, a fresh search.
-            .on_change(open, move || {
-                typed.set(String::new());
-                focused.set(true);
-            })
-            .theme(theme::theme())
+        .padding(Spacing::Large);
+        // Each time, a fresh search.
+        let fresh = theme::panel(content).on_change(open, move || {
+            typed.set(String::new());
+            focused.set(true);
+        });
+        root(fresh, behind)
     })
+}
+
+fn launch(desktop: &Shared<Desktop>, app: &str) {
+    system::click(Click::Launch(app.into()));
+    show(desktop, None);
+}
+
+fn grid(
+    desktop: &Shared<Desktop>,
+    apps: Vec<(App, Option<ImageData>)>,
+    pins: &[String],
+    searching: bool,
+) -> Element {
+    let (desktop, pins) = (desktop.clone(), pins.to_vec());
+    let rows: Vec<_> = apps.into_iter().enumerate().collect();
+    let grid = LazyVGrid(
+        vec![GridItem::adaptive(92.0)],
+        ForEach(rows, move |(i, (app, icon))| {
+            let content = VStack![spacing: Spacing::Small;
+                icon_view(icon.clone(), &app.name, theme::START_ICON),
+                Text(app.name.clone()).font(Font::Footnote).line_limit(1),
+            ]
+            .padding(Spacing::Small)
+            .frame_flex(fill(), Flex::new());
+            let (starter, pinner) = (desktop.clone(), desktop.clone());
+            let (id, of) = (app.id.clone(), app.id.clone());
+            let pinned = pins.contains(&app.id);
+            let label = if pinned { "Unpin from Dock" } else { "Pin to Dock" };
+            // The one Enter opens is lit.
+            plain(content, searching && *i == 0, 14.0, move || launch(&starter, &id))
+                .accessibility_label(app.name.clone())
+                .context_menu(vec![Button(label, move || pin(&pinner, &of, !pinned))])
+                .id(app.id.clone())
+        }),
+    )
+    .spacing(Spacing::Xs);
+    ScrollView![grid.into_element()]
+}
+
+/// Who is there, and the ways out.
+fn footer() -> Element {
+    HStack![spacing: Spacing::Small;
+        SystemImage("person.crop.circle").font(Font::Title2),
+        Text(system::user()).font_weight(Weight::Medium).line_limit(1),
+        Spacer(),
+        MenuWithIcon("Power", "power", vec![
+            Button("Lock", || system::power(Power::Lock)),
+            Button("Restart", || system::power(Power::Restart)),
+            Button("Shut down", || system::power(Power::Off)),
+            Divider(),
+            Button("Quit AzOS", system::quit),
+        ])
+        .label_style(LabelStyle::IconOnly),
+    ]
+    .into_element()
+}
+
+// The quick settings
+
+pub fn quick(desktop: Shared<Desktop>) -> Element {
+    component(move || {
+        let (status, clock, behind) = desktop.with(|d| (d.status, d.clock, d.screen.clone()));
+        let mut tiles = Vec::new();
+        let mut volume = HStack![].into_element();
+        if let Some(status) = status {
+            let (symbol, name) = network(status.network);
+            tiles.push(fact(symbol, "Network", name.into()));
+            if let Some(battery) = status.battery {
+                let state = if battery.plugged { "Plugged in" } else { "Battery" };
+                tiles.push(fact(
+                    SystemImage(level(battery)),
+                    state,
+                    format!("{}%", battery.level),
+                ));
+            }
+            if let Some(sound) = status.sound {
+                volume = theme::tile(slider(&desktop, sound));
+            }
+        }
+        let settings = desktop.clone();
+        let close = desktop.clone();
+        let content = VStack![spacing: Spacing::Medium;
+            HStack![spacing: Spacing::Small;
+                VStack![alignment: Alignment::Leading, spacing: 0;
+                    Text(clock.time()).font(Font::LargeTitle).font_weight(Weight::SemiBold),
+                    Text(clock.date()).font(Font::Footnote).foreground(Token::Foreground.secondary()),
+                ],
+                Spacer(),
+                round("gearshape", "Settings", move || launch(&settings, SETTINGS)),
+                round("lock", "Lock", || system::power(Power::Lock)),
+            ],
+            row(tiles, Spacing::Small),
+            volume,
+            Spacer(),
+        ]
+        .padding(Spacing::Large)
+        .frame_flex(fill(), fill());
+        let panel = theme::panel(content).on_key_press(KeyEquivalent::Escape, move |_| {
+            show(&close, None);
+            KeyPressResult::Handled
+        });
+        root(panel, behind)
+    })
+}
+
+fn round(symbol: &str, name: &str, action: impl FnMut() + 'static) -> Element {
+    plain(
+        SystemImage(symbol).font(Font::Title3).frame(36, 36),
+        false,
+        18.0,
+        action,
+    )
+    .accessibility_label(name)
+    .help(name)
+}
+
+fn fact(symbol: Element, name: &str, value: String) -> Element {
+    let words = VStack![alignment: Alignment::Leading, spacing: 0;
+        Text(name).font(Font::Footnote).foreground(Token::Foreground.secondary()),
+        Text(value).font_weight(Weight::Medium).line_limit(1),
+    ];
+    let content = HStack![spacing: Spacing::Small;
+        symbol
+            .foreground(Color::White)
+            .frame(32, 32)
+            .background_shape(Token::Tint, Shape::Capsule),
+        words,
+        Spacer(),
+    ]
+    .padding(Spacing::Medium)
+    .frame_flex(fill(), Flex::new());
+    theme::tile(content)
+}
+
+fn slider(desktop: &Shared<Desktop>, sound: Sound) -> Element {
+    let moved = desktop.clone();
+    let volume = Bind::new(
+        move || f64::from(sound.volume),
+        move |v: f64| {
+            let volume = v.round().clamp(0.0, 100.0) as u8;
+            // At once under the finger; Windows confirms after.
+            moved.update(|d| {
+                if let Some(sound) = d.status.as_mut().and_then(|s| s.sound.as_mut()) {
+                    sound.volume = volume;
+                }
+            });
+            system::set_volume(volume);
+        },
+    );
+    let (help, muted) = (if sound.muted { "Unmute" } else { "Mute" }, sound.muted);
+    HStack![spacing: Spacing::Small;
+        round(speaker(sound), help, move || system::set_muted(!muted)),
+        Slider(volume, 0.0..=100.0).accessibility_label("Volume"),
+    ]
+    .padding_hv(Spacing::Medium, Spacing::Small)
 }

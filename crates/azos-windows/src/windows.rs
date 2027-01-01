@@ -189,6 +189,14 @@ pub fn fullscreen() -> bool {
     }
 }
 
+/// Whether a window of AzOS has the keyboard.
+pub fn ours_in_front() -> bool {
+    let mut process = 0;
+    // SAFETY: accept any window; `process` is a local.
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut process)) };
+    process == std::process::id()
+}
+
 /// Brings a window in front, out of the dock if it was minimized. Windows refuses when AzOS itself is
 /// not the app in use.
 pub fn activate(window: WindowId) -> Result<()> {

@@ -2,6 +2,10 @@
 
 use crate::windows::Window;
 
+/// The Settings of Windows.
+pub const SETTINGS: &str =
+    "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+
 /// An app of the Start menu: a desktop program or a Store app.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct App {
