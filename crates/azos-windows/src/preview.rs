@@ -1,108 +1,91 @@
-//! The picture of a window, small, even under other windows.
+//! A window shown small in one of ours, live, by the part of Windows that lays the windows on the screen.
+//!
+//! Nothing is asked of the app, as for the previews of the taskbar: a browser that is asked to draw itself elsewhere
+//! can show old pictures on the screen.
 
-use azos_core::apps::Icon;
+use azos_core::edge::Area;
 use azos_core::windows::WindowId;
-use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
-use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{HALFTONE, SRCCOPY, SetStretchBltMode, StretchBlt};
-use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, IsHungAppWindow, IsIconic};
-use windows::core::{Error, Result};
+use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Dwm::{
+    DWM_THUMBNAIL_PROPERTIES, DWM_TNP_RECTDESTINATION, DWM_TNP_VISIBLE, DwmQueryThumbnailSourceSize,
+    DwmRegisterThumbnail, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
+};
+use windows::core::Result;
 
-use crate::canvas::Canvas;
+/// It stays until it is dropped.
+pub struct Preview(isize);
 
-/// Also what the graphics card draws, as in browsers. Without it, they come out black.
-const RENDERED: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
+impl Preview {
+    /// `on` is the `HWND` of the window that shows it.
+    pub fn new(of: WindowId, on: isize) -> Result<Preview> {
+        // SAFETY: accepts any window, and refuses one that is closed.
+        unsafe { DwmRegisterThumbnail(HWND(on as *mut _), HWND(of.0 as *mut _)) }.map(Preview)
+    }
 
-/// The window as it is now, in `most` pixels. An error for one that is minimized or no longer answers. Waits for the
-/// app: not on the thread of the interface.
-pub fn picture(window: WindowId, most: (u32, u32)) -> Result<Icon> {
-    let hwnd = HWND(window.0 as *mut _);
-    // SAFETY: accept any window; the rectangles are locals of the size given.
-    let (whole, seen) = unsafe {
-        if IsIconic(hwnd).as_bool() || IsHungAppWindow(hwnd).as_bool() {
-            return Err(Error::new(E_FAIL, "the window has no picture now"));
+    /// Puts it in the middle of `room`, in pixels of the window that shows it. It keeps its shape, and is never larger
+    /// than the window.
+    pub fn place(&self, room: Area) -> Result<()> {
+        // SAFETY: registered in `new`; the structures are locals.
+        unsafe {
+            let size = DwmQueryThumbnailSourceSize(self.0)?;
+            let to = inside((size.cx, size.cy), room);
+            let properties = DWM_THUMBNAIL_PROPERTIES {
+                dwFlags: DWM_TNP_RECTDESTINATION | DWM_TNP_VISIBLE,
+                rcDestination: RECT {
+                    left: to.left,
+                    top: to.top,
+                    right: to.right,
+                    bottom: to.bottom,
+                },
+                fVisible: true.into(),
+                ..Default::default()
+            };
+            DwmUpdateThumbnailProperties(self.0, &properties)
         }
-        let mut whole = RECT::default();
-        GetWindowRect(hwnd, &mut whole)?;
-        // Without the invisible edges that serve to resize it.
-        let mut seen = whole;
-        let bounds = DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_EXTENDED_FRAME_BOUNDS,
-            (&raw mut seen).cast(),
-            size_of::<RECT>() as u32,
-        );
-        (whole, if bounds.is_ok() { seen } else { whole })
-    };
-    let large = Canvas::new(whole.right - whole.left, whole.bottom - whole.top)?;
-    let (w, h) = ((seen.right - seen.left).max(1), (seen.bottom - seen.top).max(1));
-    let scale = (f64::from(most.0) / f64::from(w))
-        .min(f64::from(most.1) / f64::from(h))
-        .min(1.0);
-    let small = |side: i32| ((f64::from(side) * scale).round() as i32).max(1);
-    let little = Canvas::new(small(w), small(h))?;
-    // SAFETY: both canvases live until the end.
-    let drawn = unsafe {
-        SetStretchBltMode(little.dc, HALFTONE);
-        PrintWindow(hwnd, large.dc, RENDERED).as_bool()
-            && StretchBlt(
-                little.dc,
-                0,
-                0,
-                small(w),
-                small(h),
-                Some(large.dc),
-                seen.left - whole.left,
-                seen.top - whole.top,
-                w,
-                h,
-                SRCCOPY,
-            )
-            .as_bool()
-    };
-    if drawn {
-        Ok(little.picture())
-    } else {
-        Err(Error::new(E_FAIL, "the window cannot be read"))
+    }
+}
+
+impl Drop for Preview {
+    fn drop(&mut self) {
+        // SAFETY: registered in `new`; refused if one of the windows is gone.
+        let _ = unsafe { DwmUnregisterThumbnail(self.0) };
+    }
+}
+
+fn inside((w, h): (i32, i32), room: Area) -> Area {
+    let (w, h) = (f64::from(w.max(1)), f64::from(h.max(1)));
+    let (across, down) = (room.right - room.left, room.bottom - room.top);
+    let scale = (f64::from(across) / w).min(f64::from(down) / h).min(1.0);
+    let (w, h) = ((w * scale).round() as i32, (h * scale).round() as i32);
+    let (left, top) = (room.left + (across - w) / 2, room.top + (down - h) / 2);
+    Area {
+        left,
+        top,
+        right: left + w,
+        bottom: top + h,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
-    };
-    use windows::core::w;
-
     use super::*;
 
     #[test]
-    fn gives_a_small_picture_of_a_window() {
-        // SAFETY: an ordinary window of a class of Windows, destroyed below.
-        let window = unsafe {
-            CreateWindowExW(
-                WINDOW_EX_STYLE(0),
-                w!("STATIC"),
-                w!("AzOS preview"),
-                WS_POPUP | WS_VISIBLE,
-                10,
-                10,
-                400,
-                200,
-                None,
-                None,
-                None,
-                None,
-            )
-        }
-        .unwrap();
-        let picture = picture(WindowId(window.0 as isize), (100, 100)).unwrap();
-        assert_eq!((picture.width, picture.height), (100, 50));
-        // The plain background of this class.
-        assert!(picture.rgba.chunks_exact(4).any(|p| p[..3] != [0, 0, 0]));
-        // SAFETY: ours.
-        unsafe { DestroyWindow(window) }.unwrap();
-        assert!(super::picture(WindowId(window.0 as isize), (100, 100)).is_err());
+    fn a_window_keeps_its_shape() {
+        let area = |left, top, right, bottom| Area {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        let room = area(10, 20, 210, 120);
+        assert_eq!(inside((800, 200), room), area(10, 45, 210, 95));
+        assert_eq!(inside((500, 1000), room), area(85, 20, 135, 120));
+        assert_eq!(inside((40, 20), room), area(90, 60, 130, 80));
+    }
+
+    #[test]
+    fn refuses_a_closed_window() {
+        assert!(Preview::new(WindowId(1), 1).is_err());
     }
 }

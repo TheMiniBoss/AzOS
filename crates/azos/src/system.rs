@@ -14,6 +14,7 @@ use azos_core::edge::{Area, Edge};
 use azos_core::windows::{WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
 use azos_windows::edge::Reserved;
+use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
 use azos_windows::winkey::{self, WinKey};
@@ -26,7 +27,7 @@ use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key, show, toggle,
 };
 use crate::place::{self, Place};
-use crate::theme;
+use crate::preview;
 
 const ICON: u32 = 128;
 
@@ -38,6 +39,8 @@ struct Running {
     /// The screen that a video or a game takes, and the ranks of the bars that left.
     covered: Option<Area>,
     hidden: HashSet<usize>,
+    /// The windows that the previews show.
+    live: HashMap<WindowId, Preview>,
     _windows: Option<windows::Watcher>,
     _status: Option<status::Watcher>,
     _shortcuts: Option<Shortcuts>,
@@ -183,10 +186,23 @@ fn read_apps(desktop: &veka::ui::SharedRemote<Desktop>, wanted: &mpsc::Receiver<
 
 /// Follows the wallpaper of each screen.
 fn follow_wallpaper(desktop: &veka::ui::SharedRemote<Desktop>) {
-    let (mut shown, mut said) = (HashMap::new(), false);
+    let (mut shown, mut live, mut said) = (HashMap::new(), HashSet::new(), false);
     loop {
         for Place { screen, .. } in place::all() {
             let (area, id) = (whole(&screen), screen.id.clone());
+            let now = is_live(&screen);
+            if live.contains(&id) != now {
+                if now {
+                    live.insert(id.clone());
+                } else {
+                    live.remove(&id);
+                }
+                let live = live.clone();
+                on_main(move |desktop| {
+                    desktop.update(|d| d.live = live);
+                    place::capture(desktop);
+                });
+            }
             let read = Wallpaper::now(area).and_then(|wallpaper| {
                 let wanted = (wallpaper, screen.clone());
                 if shown.get(&id) == Some(&wanted) {
@@ -216,31 +232,41 @@ pub fn behind_panel(rank: usize) -> Option<Behind> {
     Some((image(picture)?, screen.frame))
 }
 
-/// Keeps the pictures of these windows up to date, until the next call, at the scale of a screen.
-pub fn follow_pictures(windows: Vec<WindowId>, rank: usize) {
-    static TURN: AtomicU32 = AtomicU32::new(0);
-    let this = TURN.fetch_add(1, Ordering::Relaxed) + 1;
-    let scale = place::of(rank).map_or(1.0, |p| p.screen.scale);
-    let side = |points: f32| (points * scale).round() as u32;
-    let most = (side(theme::PREVIEW.width), side(theme::PREVIEW.height));
-    if windows.is_empty() {
-        return;
-    }
-    thread::spawn(move || {
-        while TURN.load(Ordering::Relaxed) == this {
-            for &window in &windows {
-                // A minimized one keeps its last picture, or its icon.
-                if let Ok(picture) = azos_windows::preview::picture(window, most) {
-                    on_main(move |desktop| {
-                        if let Some(picture) = image(picture) {
-                            desktop.update(|d| d.pictures.insert(window, picture));
-                        }
-                    });
-                }
+/// Shows a window, as it is now, in this part of the previews, which are on the screen `rank`.
+pub fn show_live(window: WindowId, rank: usize, room: Rect) {
+    // After the frame that is being drawn: the previews may open with it.
+    run_on_main_thread(move || {
+        let Some(RawWindowHandle::Win32(on)) = veka::window_handle(preview::WINDOW) else {
+            return;
+        };
+        let scale = place::of(rank).map_or(1.0, |p| p.screen.scale);
+        let side = |points: f32| (points * scale).round() as i32;
+        let room = Area {
+            left: side(room.x()),
+            top: side(room.y()),
+            right: side(room.max_x()),
+            bottom: side(room.max_y()),
+        };
+        RUNNING.with_borrow_mut(|r| {
+            if !r.live.contains_key(&window) {
+                let live = told("the window", Preview::new(window, on.hwnd.get()));
+                r.live.extend(live.map(|l| (window, l)));
             }
-            thread::sleep(Duration::from_secs(1));
-        }
+            if let Some(live) = r.live.get(&window) {
+                let _ = told("the window", live.place(room));
+            }
+        });
     });
+}
+
+/// Stops showing the others.
+pub fn keep_live(windows: &[WindowId]) {
+    RUNNING.with_borrow_mut(|r| r.live.retain(|window, _| windows.contains(window)));
+}
+
+/// Whether another program draws the wallpaper of this screen.
+pub fn is_live(screen: &Screen) -> bool {
+    behind::is_live(whole(screen))
 }
 
 /// A click in another app closes the panel.

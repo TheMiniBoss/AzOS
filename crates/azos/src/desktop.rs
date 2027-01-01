@@ -1,13 +1,13 @@
 //! What the views show, and what they can ask for.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use azos_core::apps::{App, Icon};
 use azos_core::clock::Clock;
 use azos_core::dock::{self, Item};
 use azos_core::status::Status;
-use azos_core::windows::{WindowId, WindowList};
+use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
@@ -31,15 +31,22 @@ pub struct Desktop {
     pub win_key: bool,
     /// What is behind the bar and the Dock, by the identity of the screen.
     pub wallpapers: HashMap<String, Behind>,
+    /// The screens whose wallpaper another program draws: Veka captures it.
+    pub live: HashSet<String>,
     /// What was on screen when the panel opened.
     pub screen: Option<Behind>,
     pub preview: Option<preview::Shown>,
-    /// Small pictures of the windows, for the previews.
-    pub pictures: HashMap<WindowId, ImageData>,
 }
 
 /// A picture, and where it lies on the screen, in points.
 pub type Behind = (ImageData, Rect);
+
+/// What the matter of a window bends.
+pub enum Under {
+    Picture(Option<Behind>),
+    /// What is there, captured by Veka.
+    Live,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Panel {
@@ -65,8 +72,14 @@ impl Desktop {
         self.pins.clone().unwrap_or_else(|| dock::first_pins(&self.apps))
     }
 
-    pub fn wallpaper(&self, rank: usize) -> Option<Behind> {
-        self.wallpapers.get(&screens().get(rank)?.id).cloned()
+    pub fn under(&self, rank: usize) -> Under {
+        let Some(screen) = screens().into_iter().nth(rank) else {
+            return Under::Picture(None);
+        };
+        if self.live.contains(&screen.id) {
+            return Under::Live;
+        }
+        Under::Picture(self.wallpapers.get(&screen.id).cloned())
     }
 
     pub fn add_icon(&mut self, of: String, icon: Icon) {

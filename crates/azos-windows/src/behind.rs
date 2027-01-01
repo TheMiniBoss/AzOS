@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use azos_core::apps::Icon;
 use azos_core::edge::Area;
 use azos_core::wallpaper::{Fit, place};
-use windows::Win32::Foundation::{COLORREF, E_FAIL, GENERIC_READ};
+use windows::Win32::Foundation::{COLORREF, E_FAIL, GENERIC_READ, HWND, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     CAPTUREBLT, GetDC, HALFTONE, ReleaseDC, SRCCOPY, SetStretchBltMode, StretchBlt,
 };
@@ -18,9 +18,11 @@ use windows::Win32::UI::Shell::{
     DWPOS_CENTER, DWPOS_FIT, DWPOS_SPAN, DWPOS_STRETCH, DWPOS_TILE, DesktopWallpaper, IDesktopWallpaper,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetShellWindow, GetSystemMetrics, GetWindowRect,
+    GetWindowThreadProcessId, IsWindowVisible, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN,
 };
-use windows::core::{Error, HSTRING, PWSTR, Result};
+use windows::core::{BOOL, Error, HSTRING, PWSTR, Result};
 
 use crate::canvas::Canvas;
 use crate::com::Com;
@@ -157,6 +159,58 @@ impl Wallpaper {
             Ok((picture, (at(x), at(y))))
         }
     }
+}
+
+/// Whether a program other than Windows draws the wallpaper of this screen, such as Wallpaper Engine. Its window is
+/// among the ones of the desktop, under the icons.
+pub fn is_live(area: Area) -> bool {
+    struct Search {
+        area: Area,
+        windows: u32,
+        found: bool,
+    }
+    unsafe extern "system" fn desktop(window: HWND, search: LPARAM) -> BOOL {
+        let mut class = [0u16; 16];
+        // SAFETY: accept any window.
+        unsafe {
+            let length = GetClassNameW(window, &mut class).max(0) as usize;
+            if ["Progman", "WorkerW"].contains(&String::from_utf16_lossy(&class[..length]).as_str()) {
+                let _ = EnumChildWindows(Some(window), Some(inside), search);
+            }
+        }
+        true.into()
+    }
+    unsafe extern "system" fn inside(window: HWND, search: LPARAM) -> BOOL {
+        // SAFETY: the structure below, which outlives the search; the functions accept any window.
+        unsafe {
+            let search = &mut *(search.0 as *mut Search);
+            let (mut process, mut place) = (0, RECT::default());
+            GetWindowThreadProcessId(window, Some(&mut process));
+            search.found |= process != search.windows
+                && IsWindowVisible(window).as_bool()
+                && GetWindowRect(window, &mut place).is_ok()
+                && place.left <= search.area.left
+                && place.top <= search.area.top
+                && place.right >= search.area.right
+                && place.bottom >= search.area.bottom;
+            (!search.found).into()
+        }
+    }
+    let mut search = Search {
+        area,
+        windows: 0,
+        found: false,
+    };
+    // SAFETY: the callbacks only use `search` during the calls.
+    unsafe {
+        let shell = GetShellWindow();
+        if shell.is_invalid() {
+            return false;
+        }
+        GetWindowThreadProcessId(shell, Some(&mut search.windows));
+        let _ = EnumWindows(Some(desktop), LPARAM(&raw mut search as isize));
+    }
+    search.found
 }
 
 /// The part `area` of the screen as it is now, at half its size.
