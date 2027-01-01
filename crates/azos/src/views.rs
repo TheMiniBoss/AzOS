@@ -10,7 +10,8 @@ use veka::ui::views::{KeyPressResult, stack};
 
 use crate::desktop::{Desktop, Panel, Under, pin, show, show_taskbar, toggle, use_win_key};
 use crate::system::{self, Power};
-use crate::{preview, theme};
+use crate::theme::Style;
+use crate::{place, preview, theme};
 
 fn row(views: Vec<Element>, spacing: Spacing) -> Element {
     stack(Axis::Horizontal, spacing, views)
@@ -59,24 +60,28 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
             });
             (d.status, d.clock.to_string(), active, d.open, d.under(rank))
         });
-        let (name, title) = active.unwrap_or_else(|| ("AzOS".into(), String::new()));
-        let corner = HStack![spacing: Spacing::Medium;
-            status.map_or_else(|| HStack![].into_element(), symbols),
-            Text(clock),
-        ]
-        .padding_hv(Spacing::Small, 0.0)
-        .frame_flex(Flex::new(), fill());
-        let opener = desktop.clone();
+        let (name, mut title) = active.unwrap_or_else(|| ("AzOS".into(), String::new()));
+        let mut first = Vec::new();
+        if theme::style() == Style::Glass {
+            title.clear();
+            let opener = desktop.clone();
+            let mark = mark(18.0)
+                .padding_hv(Spacing::Xs, 0.0)
+                .frame_flex(Flex::new(), fill());
+            let on = open == Some((Panel::Start, rank));
+            let start = plain(mark, on, 8.0, move || toggle(&opener, Panel::Start, rank));
+            first.push(start.accessibility_label("Start"));
+        }
         let content = HStack![spacing: Spacing::Small;
+            row(first, Spacing::Small),
             Text(name).font_weight(Weight::SemiBold).line_limit(1),
             Text(title).foreground(Token::Foreground.secondary()).line_limit(1),
             Spacer(),
-            plain(corner, open == Some((Panel::Quick, rank)), 8.0, move || toggle(&opener, Panel::Quick, rank))
-                .accessibility_label("Quick settings"),
+            corner(&desktop, rank, status, Text(clock), open),
         ]
         .font(Font::Footnote)
         .padding_insets(Insets {
-            leading: 14.0,
+            leading: if theme::style() == Style::Glass { 6.0 } else { 14.0 },
             trailing: 4.0,
             top: 3.0,
             bottom: 3.0,
@@ -84,6 +89,26 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
         .frame_flex(fill(), fill());
         root(theme::strip(content), behind)
     })
+}
+
+/// What opens the quick settings: the state of the computer and the clock.
+fn corner(
+    desktop: &Shared<Desktop>,
+    rank: usize,
+    status: Option<Status>,
+    clock: Element,
+    open: Option<(Panel, usize)>,
+) -> Element {
+    let content = HStack![spacing: Spacing::Medium;
+        status.map_or_else(|| HStack![].into_element(), symbols),
+        clock,
+    ]
+    .padding_hv(Spacing::Small, 0.0)
+    .frame_flex(Flex::new(), fill());
+    let desktop = desktop.clone();
+    let on = open == Some((Panel::Quick, rank));
+    plain(content, on, 8.0, move || toggle(&desktop, Panel::Quick, rank))
+        .accessibility_label("Quick settings")
 }
 
 fn symbols(status: Status) -> Element {
@@ -127,34 +152,84 @@ fn level(battery: Battery) -> &'static str {
 
 pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
     component(move || {
-        let (items, open, behind) = desktop.with(|d| {
+        let over = State::new(None::<usize>);
+        let look = theme::look();
+        let (items, open, behind, status, clock) = desktop.with(|d| {
             let items = d.dock().into_iter().map(|i| {
                 let icon = d.icon(i.app.as_deref(), i.program.as_deref());
                 (i, icon)
             });
-            (items.collect::<Vec<_>>(), d.open, d.under(rank))
+            (
+                items.collect::<Vec<_>>(),
+                d.open,
+                d.under(rank),
+                d.status,
+                d.clock,
+            )
         });
         // They shrink rather than leave the screen.
         let width = screens().get(rank).map_or(1280.0, |s| s.frame.width());
-        let side = ((width - 80.0) / (items.len() + 1) as f32 - 10.0).clamp(20.0, theme::DOCK_ICON);
-        let opener = desktop.clone();
-        let mut tiles = vec![
-            tile("Start", mark(side), side, Mark::None, None, move || {
-                toggle(&opener, Panel::Start, rank)
-            }),
-            Rectangle()
-                .fill(Token::Foreground.opacity(0.18))
-                .frame(1, side * 0.8)
-                .padding_hv(4.0, 0.0),
-        ];
+        let side = ((width - look.sides) / (items.len() + 1) as f32 - look.tile.width).clamp(16.0, look.icon);
         // The start panel is in use as an app is.
         let starting = open.is_some_and(|(panel, _)| panel == Panel::Start);
-        for (item, icon) in items {
-            tiles.push(dock_item(&desktop, rank, item, icon, side, starting));
+        let mut tiles = Vec::new();
+        // In the bar, otherwise.
+        if theme::style() != Style::Glass {
+            let (opener, on) = (desktop.clone(), open == Some((Panel::Start, rank)));
+            let start = Tile {
+                name: "Start".into(),
+                picture: mark(side),
+                side,
+                under: Mark::None,
+                lit: on,
+                place: 0,
+                over,
+                previews: None,
+            };
+            tiles.push(start.show(move || toggle(&opener, Panel::Start, rank)));
         }
-        let content = row(tiles, Spacing::Xxs).padding(Spacing::Small);
-        let island = theme::island(content).frame_flex(fill(), fill());
-        root(island, behind)
+        if theme::style() == Style::Waves {
+            let line = Rectangle()
+                .fill(Token::Foreground.opacity(0.18))
+                .frame(1, side * 0.8);
+            tiles.push(line.padding_hv(4.0, 0.0));
+        }
+        for (i, (item, icon)) in items.into_iter().enumerate() {
+            tiles.push(dock_item(
+                &desktop,
+                rank,
+                item,
+                icon,
+                (side, i + 1, over),
+                starting,
+            ));
+        }
+        let content = row(
+            tiles,
+            if look.bar.is_some() {
+                Spacing::Xxs
+            } else {
+                Spacing::Xs
+            },
+        );
+        let laid = if look.bar.is_some() {
+            theme::island(content.padding(Spacing::Small)).frame_flex(fill(), fill())
+        } else {
+            let time = VStack![alignment: Alignment::Trailing, spacing: 0;
+                Text(clock.time()),
+                Text(clock.date()),
+            ];
+            let corner = HStack![
+                Spacer(),
+                corner(&desktop, rank, status, time.into_element(), open),
+            ]
+            .font(Font::Footnote)
+            .padding_hv(Spacing::Small, 4.0);
+            let strip = theme::strip(ZStack![corner, content].frame_flex(fill(), fill()));
+            VStack![spacing: 0; Spacer(), strip.frame_flex(fill(), Flex::new().min(look.dock).max(look.dock))]
+                .frame_flex(fill(), fill())
+        };
+        root(laid, behind)
     })
 }
 
@@ -197,7 +272,7 @@ fn dock_item(
     rank: usize,
     item: Item,
     icon: Option<ImageData>,
-    side: f32,
+    (side, place, over): (f32, usize, State<Option<usize>>),
     starting: bool,
 ) -> Element {
     let picture = icon_view(icon, &item.name, side);
@@ -234,7 +309,17 @@ fn dock_item(
         }
     });
     let previews = previews.map(|p| std::rc::Rc::new(p) as std::rc::Rc<dyn Fn(Option<Rect>)>);
-    tile(&name, picture, side, under, previews, move || {
+    let tile = Tile {
+        name,
+        picture,
+        side,
+        under,
+        lit: under != Mark::None,
+        place,
+        over,
+        previews,
+    };
+    tile.show(move || {
         if let Some(click) = item.click() {
             preview::close(&desktop);
             show(&desktop, None);
@@ -245,56 +330,86 @@ fn dock_item(
     .id(key)
 }
 
-/// An icon to click, that grows under the pointer, with a mark under it. `previews` takes its place in the Dock when
-/// the pointer comes, then nothing when it leaves.
-fn tile(
-    name: &str,
+/// An icon to click, that grows under the pointer, with a mark under it.
+struct Tile {
+    name: String,
     picture: Element,
     side: f32,
     under: Mark,
+    /// On a strip, whether it stays lit without the pointer.
+    lit: bool,
+    /// Its rank in the Dock, and the one under the pointer.
+    place: usize,
+    over: State<Option<usize>>,
+    /// Takes its frame in the Dock when the pointer comes, then nothing when it leaves.
     previews: Option<std::rc::Rc<dyn Fn(Option<Rect>)>>,
-    action: impl FnMut() + 'static,
-) -> Element {
-    let name = name.to_string();
-    let action = std::rc::Rc::new(std::cell::RefCell::new(action));
-    component(move || {
-        let over = State::new(false);
-        let place = State::new(Rect::ZERO);
-        let (action, previews) = (action.clone(), previews.clone());
-        let (width, color) = match under {
+}
+
+impl Tile {
+    fn show(self, action: impl FnMut() + 'static) -> Element {
+        let action = std::rc::Rc::new(std::cell::RefCell::new(action));
+        component(move || self.view(&action))
+    }
+
+    fn view(&self, action: &std::rc::Rc<std::cell::RefCell<impl FnMut() + 'static>>) -> Element {
+        let frame = State::new(Rect::ZERO);
+        let (look, style) = (theme::look(), theme::style());
+        let (action, previews) = (action.clone(), self.previews.clone());
+        let (side, place, over) = (self.side, self.place, self.over);
+        let (width, color) = match self.under {
             Mark::None => (4.0_f32, Color::Clear.into()),
             Mark::Open => (4.0, Paint::from(Token::Foreground.opacity(0.55))),
+            // The bar already names the app in use.
+            Mark::Active if style == Style::Glass => (4.0, Token::Foreground.into()),
             Mark::Active => (16.0, Token::Tint.into()),
         };
-        let (grown, up) = if over.get() { (1.14, -3.0) } else { (1.0, 0.0) };
+        let grown = match over.get().map(|o| o.abs_diff(place)) {
+            Some(0) => look.grown[0],
+            Some(1) => look.grown[1],
+            _ => 1.0,
+        };
+        // From its foot.
+        let up = -side * (grown - 1.0) / 2.0;
         let content = VStack![spacing: 4;
-            picture.clone()
+            self.picture.clone()
                 .frame(side, side)
                 .scale_effect(grown)
                 .offset(0.0, up)
-                .animation(Animation::snappy(), over.get()),
+                .animation(Animation::snappy(), grown.to_bits()),
             Capsule().fill(color).frame(width, 4).animation(Animation::snappy(), width.to_bits()),
         ];
+        let (width, height) = (side + look.tile.width, side + look.tile.height);
+        let content = if style == Style::Strip {
+            let on = self.lit || over.get() == Some(place);
+            theme::lit(content.frame(width, height), on, look.corners[2])
+        } else {
+            content
+        };
         let button = ButtonWith(content, move || (action.borrow_mut())())
             .button_style(ButtonStyle::Plain)
-            .accessibility_label(name.clone());
+            .accessibility_label(self.name.clone());
         // The previews say more than the name.
         let button = if previews.is_some() {
             button
         } else {
-            button.help(name.clone())
+            button.help(self.name.clone())
         };
         button
             // Exactly: a plain button takes margins where it is free to.
-            .frame(side + 10.0, side + 8.0)
-            .on_geometry_change(move |r| place.set(r))
+            .frame(width, height)
+            .on_geometry_change(move |r| frame.set(r))
             .on_hover(move |on| {
-                over.set(on);
+                if on {
+                    over.set(Some(place));
+                } else if over.get() == Some(place) {
+                    // Not when the pointer is already on the next one.
+                    over.set(None);
+                }
                 if let Some(previews) = &previews {
-                    previews(on.then(|| place.get()));
+                    previews(on.then(|| frame.get()));
                 }
             })
-    })
+    }
 }
 
 // The previews of the windows of an app
@@ -456,10 +571,10 @@ fn grid(
     let (desktop, pins) = (desktop.clone(), pins.to_vec());
     let rows: Vec<_> = apps.into_iter().enumerate().collect();
     let grid = LazyVGrid(
-        vec![GridItem::adaptive(92.0)],
+        vec![GridItem::adaptive(theme::look().start_cell)],
         ForEach(rows, move |(i, (app, icon))| {
             let content = VStack![spacing: Spacing::Small;
-                icon_view(icon.clone(), &app.name, theme::START_ICON),
+                icon_view(icon.clone(), &app.name, theme::look().start_icon),
                 Text(app.name.clone()).font(Font::Footnote).line_limit(1),
             ]
             .padding(Spacing::Small)
@@ -469,10 +584,15 @@ fn grid(
             let pinned = pins.contains(&app.id);
             let label = if pinned { "Unpin from Dock" } else { "Pin to Dock" };
             // The one Enter opens is lit.
-            plain(content, searching && *i == 0, 14.0, move || launch(&starter, &id))
-                .accessibility_label(app.name.clone())
-                .context_menu(vec![Button(label, move || pin(&pinner, &of, !pinned))])
-                .id(app.id.clone())
+            plain(
+                content,
+                searching && *i == 0,
+                theme::look().corners[2],
+                move || launch(&starter, &id),
+            )
+            .accessibility_label(app.name.clone())
+            .context_menu(vec![Button(label, move || pin(&pinner, &of, !pinned))])
+            .id(app.id.clone())
         }),
     )
     .spacing(Spacing::Xs);
@@ -534,6 +654,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
                 volume = theme::tile(slider(&desktop, sound));
             }
         }
+        let style = Bind::new(theme::style, place::use_style);
         let settings = desktop.clone();
         let close = desktop.clone();
         let content = VStack![spacing: Spacing::Medium;
@@ -549,6 +670,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
             row(tiles, Spacing::Small),
             volume,
             Spacer(),
+            Picker("Style", style, theme::STYLES.map(|s| (s, s.look().name))),
         ]
         .padding(Spacing::Large)
         .frame_flex(fill(), fill());

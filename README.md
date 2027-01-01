@@ -25,6 +25,10 @@ was when a panel opens. That picture stays in memory until the next one. When an
 Veka captures it live under the bar and the Dock. Windows then leaves both out of the screenshots and of a shared
 screen.
 
+The quick settings also hold the style. **Waves** is the one above. **Glass** has clear glass, the mark of AzOS in the bar
+and icons that grow as the pointer goes over them. **Strip** has a single strip at the bottom, with the icons in the
+middle and the clock in its corner.
+
 Each screen has its own bar and Dock, up to eight, which come and go with it. A panel opens on the screen of the click, or
 of the pointer for the Windows key.
 

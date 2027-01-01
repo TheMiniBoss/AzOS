@@ -2,7 +2,8 @@
 //!
 //! A screen is known here by its rank, the main one first.
 
-use std::cell::Cell;
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard};
 
 use azos_core::edge::Edge;
@@ -52,30 +53,57 @@ fn named(window: &str, rank: usize) -> String {
     }
 }
 
+/// The windows that stay on a screen in the style in use.
+pub fn windows(rank: usize) -> Vec<String> {
+    let bar = theme::look().bar.map(|_| bar(rank));
+    bar.into_iter().chain([dock(rank)]).collect()
+}
+
+/// Changes the style: the windows take their new places.
+pub fn use_style(style: theme::Style) {
+    theme::use_style(style);
+    update(&screens());
+}
+
 /// Puts the bars and the Docks where the screens are now. The ones of a new screen open, the ones of a screen that
 /// left close.
 pub fn update(screens: &[Screen]) {
-    thread_local!(static OPEN: Cell<usize> = const { Cell::new(1) });
+    thread_local!(static OPEN: RefCell<HashSet<String>> = RefCell::new(windows(0).into_iter().collect()));
     let screens = &screens[..screens.len().min(MOST)];
     // None for a moment, when the only one is replaced.
     if screens.is_empty() {
         return;
     }
-    let before = OPEN.replace(screens.len());
-    for name in (screens.len()..before).flat_map(|rank| [bar(rank), dock(rank)]) {
-        system::release(&name);
-        dismiss_window_id(name);
+    let wanted: HashSet<_> = (0..screens.len()).flat_map(windows).collect();
+    let before = OPEN.replace(wanted.clone());
+    for name in before.difference(&wanted) {
+        system::release(name);
+        // The ones of the main screen are there from the launch to the end.
+        if [bar(0), dock(0)].contains(name) {
+            hide_window(name);
+        } else {
+            dismiss_window_id(name);
+        }
     }
-    for name in (before..screens.len()).flat_map(|rank| [bar(rank), dock(rank)]) {
+    for name in wanted.difference(&before) {
         show_window(name);
     }
+    let look = theme::look();
     let now = screens.iter().enumerate().map(|(rank, screen)| {
-        let top = system::put(screen, &bar(rank), Edge::Top, theme::BAR);
-        let bottom = system::put(screen, &dock(rank), Edge::Bottom, theme::DOCK);
-        let (x, width) = (screen.frame.x(), screen.frame.width());
+        let whole = screen.frame;
+        let top = look.bar.map_or(whole.y(), |height| {
+            let name = bar(rank);
+            let frame = system::reserve(screen, &name, Edge::Top, height);
+            set_window_frame_on(name, screen, frame);
+            frame.max_y()
+        });
+        let name = dock(rank);
+        let strip = system::reserve(screen, &name, Edge::Bottom, look.dock);
+        let (y, height) = (strip.y() - look.above, strip.height() + look.above);
+        set_window_frame_on(name, screen, Rect::new(strip.x(), y, strip.width(), height));
         Place {
             screen: screen.clone(),
-            free: Rect::new(x, top.max_y(), width, bottom.y() - top.max_y()),
+            free: Rect::new(whole.x(), top, whole.width(), strip.y() - top),
         }
     });
     let now: Vec<_> = now.collect();

@@ -1,16 +1,119 @@
-//! The whole look of AzOS in one place: change it here. The matter of Veka's popovers, for everything.
+//! The whole look of AzOS in one place: change it here. Each style has its places, its sizes and its matter.
 
 use veka::graphics::CornerRadii;
 use veka::prelude::*;
 
-/// The height of the bar, in points.
-pub const BAR: f32 = 32.0;
-/// The height of the Dock with the space around it.
-pub const DOCK: f32 = 88.0;
-pub const DOCK_ICON: f32 = 44.0;
-pub const START: Size = Size::new(640.0, 600.0);
-pub const START_ICON: f32 = 48.0;
-pub const QUICK: Size = Size::new(336.0, 236.0);
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    /// A bar, a floating Dock, and the matter of Veka's popovers.
+    Waves,
+    /// Clear glass, the mark of AzOS in the bar, and icons that grow as the pointer goes over them.
+    Glass,
+    /// A single strip at the bottom, with the icons in the middle and the clock in its corner.
+    Strip,
+}
+
+/// The places and the sizes of a style, in points.
+pub struct Look {
+    pub name: &'static str,
+    /// The height of the bar at the top; none without it.
+    pub bar: Option<f32>,
+    /// The height of the Dock with the space around it.
+    pub dock: f32,
+    /// What its window takes more, over the apps, for the menus of the icons. Clicks go through it.
+    pub above: f32,
+    pub icon: f32,
+    /// An icon with its mark.
+    pub tile: Size,
+    /// How much an icon grows under the pointer, and how much the ones beside it.
+    pub grown: [f32; 2],
+    /// What the icons leave on the sides of the Dock.
+    pub sides: f32,
+    /// The corners of a panel, of a group in it, and of a button.
+    pub corners: [f32; 3],
+    pub start: Size,
+    pub start_icon: f32,
+    /// The narrowest an app is in the start panel.
+    pub start_cell: f32,
+}
+
+const WAVES: Look = Look {
+    name: "Waves",
+    bar: Some(32.0),
+    dock: 88.0,
+    above: 0.0,
+    icon: 44.0,
+    tile: Size::new(10.0, 8.0),
+    grown: [1.14, 1.0],
+    sides: 80.0,
+    corners: [24.0, 16.0, 14.0],
+    start: Size::new(640.0, 600.0),
+    start_icon: 48.0,
+    start_cell: 92.0,
+};
+
+const GLASS: Look = Look {
+    name: "Glass",
+    bar: Some(28.0),
+    dock: 92.0,
+    icon: 48.0,
+    tile: Size::new(12.0, 8.0),
+    grown: [1.26, 1.1],
+    corners: [30.0, 18.0, 16.0],
+    start: Size::new(860.0, 640.0),
+    start_icon: 64.0,
+    start_cell: 116.0,
+    ..WAVES
+};
+
+const STRIP: Look = Look {
+    name: "Strip",
+    bar: None,
+    dock: 48.0,
+    above: 48.0,
+    icon: 26.0,
+    tile: Size::new(14.0, 14.0),
+    grown: [1.0, 1.0],
+    // The corner on the right, and as much on the left.
+    sides: 440.0,
+    corners: [10.0, 8.0, 6.0],
+    start_icon: 36.0,
+    ..WAVES
+};
+
+pub const STYLES: [Style; 3] = [Style::Waves, Style::Glass, Style::Strip];
+
+impl Style {
+    pub fn look(self) -> &'static Look {
+        match self {
+            Style::Waves => &WAVES,
+            Style::Glass => &GLASS,
+            Style::Strip => &STRIP,
+        }
+    }
+}
+
+const STYLE: &str = "style";
+
+/// The style in use. A view that reads it follows it.
+pub fn style() -> Style {
+    let saved = UserDefaults::standard().get::<String>(STYLE).unwrap_or_default();
+    STYLES
+        .into_iter()
+        .find(|s| s.look().name == saved)
+        .unwrap_or(Style::Waves)
+}
+
+pub fn look() -> &'static Look {
+    style().look()
+}
+
+/// For the next times too.
+pub fn use_style(style: Style) {
+    UserDefaults::standard().set(STYLE, &style.look().name.to_string());
+}
+
+pub const QUICK: Size = Size::new(336.0, 300.0);
 /// The picture of a window, and the line of its title over it.
 pub const PREVIEW: Size = Size::new(208.0, 124.0);
 pub const PREVIEW_TITLE: f32 = 24.0;
@@ -19,18 +122,27 @@ pub const PREVIEW_GAP: f32 = 8.0;
 /// Between a panel and what it comes from.
 const GAP: f32 = 8.0;
 
-/// The start panel over the Dock, in the middle; smaller on a small screen. `free` is what the bar and the Dock
-/// leave.
+/// The start panel, in the middle; smaller on a small screen. `free` is what the bar and the Dock leave.
 pub fn start_frame(free: Rect) -> Rect {
-    let w = START.width.min(free.width() - 2.0 * GAP);
-    let h = START.height.min(free.height() - GAP);
-    Rect::new(free.x() + (free.width() - w) / 2.0, free.max_y() - h, w, h)
+    let size = look().start;
+    let w = size.width.min(free.width() - 2.0 * GAP);
+    let h = size.height.min(free.height() - 2.0 * GAP);
+    let y = match style() {
+        Style::Waves => free.max_y() - h,
+        Style::Glass => free.y() + (free.height() - h) / 2.0,
+        Style::Strip => free.max_y() - GAP - h,
+    };
+    Rect::new(free.x() + (free.width() - w) / 2.0, y, w, h)
 }
 
-/// The quick settings under the corner of the bar.
+/// The quick settings in the corner they come from.
 pub fn quick_frame(free: Rect) -> Rect {
     let h = QUICK.height.min(free.height() - 2.0 * GAP);
-    Rect::new(free.max_x() - QUICK.width - GAP, free.y() + GAP, QUICK.width, h)
+    let y = match look().bar {
+        Some(_) => free.y() + GAP,
+        None => free.max_y() - GAP - h,
+    };
+    Rect::new(free.max_x() - QUICK.width - GAP, y, QUICK.width, h)
 }
 
 /// How many previews fit in this width.
@@ -43,7 +155,14 @@ pub fn preview_frame(free: Rect, center: f32, count: usize) -> Rect {
     let w = count as f32 * (PREVIEW.width + PREVIEW_GAP) + PREVIEW_GAP;
     let h = PREVIEW.height + PREVIEW_TITLE + 3.0 * PREVIEW_GAP;
     let (first, last) = (free.x() + GAP, free.max_x() - GAP - w);
-    Rect::new((center - w / 2.0).min(last).max(first), free.max_y() - h, w, h)
+    // The Dock has its own space above it; a strip does not.
+    let gap = if look().bar.is_some() { 0.0 } else { GAP };
+    Rect::new(
+        (center - w / 2.0).min(last).max(first),
+        free.max_y() - gap - h,
+        w,
+        h,
+    )
 }
 
 const LIT: &str = "AzOS.Lit";
@@ -74,24 +193,56 @@ fn round(radius: f32) -> Shape {
     Shape::RoundedRectangle(CornerRadii::all(radius))
 }
 
-/// The matter of the menus and the popovers of Veka. The more there is to read on it, the more it blurs.
-fn matter(shape: Shape, blur: f32) -> AbstractWaves {
-    Material::ultra_thin().blur(blur).shape(shape)
+/// The matter of the style. The more there is to read on it, the more it blurs.
+fn lay(content: Element, shape: Shape, blur: f32) -> Element {
+    match style() {
+        Style::Waves => content.material(Material::ultra_thin().blur(blur).shape(shape)),
+        // The edge of the window would cut a shadow.
+        Style::Glass => content.glass_with(
+            Glass::regular()
+                .clarity(1.0 - blur / 20.0)
+                .shape(shape)
+                .shadow(0.0),
+        ),
+        Style::Strip => content.backdrop(
+            BackdropBlur::default()
+                .radius(40.0)
+                .tint(Token::WindowBackground, 0.72)
+                .saturation(1.7)
+                .noise(0.02)
+                .shape(shape),
+        ),
+    }
 }
 
 /// What the bar lies on.
 pub fn strip(content: Element) -> Element {
-    content.material(matter(Shape::Rectangle, 8.0))
+    match style() {
+        // The bent edges of a glass are for a shape that floats.
+        Style::Glass => content.backdrop(
+            BackdropBlur::default()
+                .radius(14.0)
+                .tint(Token::WindowBackground, 0.2),
+        ),
+        _ => lay(content, Shape::Rectangle, 8.0),
+    }
 }
 
 /// What the Dock lies on.
 pub fn island(content: Element) -> Element {
-    content.material(matter(round(22.0), 4.0))
+    lay(content, round(22.0), 4.0)
 }
 
 /// What a panel lies on.
 pub fn panel(content: Element) -> Element {
-    content.material(matter(round(24.0), 14.0))
+    let radius = look().corners[0];
+    let laid = lay(content, round(radius), 14.0);
+    if style() == Style::Strip {
+        let edge = RoundedRectangle(radius).stroke(Token::Foreground.opacity(0.14), 1.0);
+        laid.overlay(edge.allows_hit_testing(false))
+    } else {
+        laid
+    }
 }
 
 /// What is under the pointer or picked.
@@ -105,7 +256,7 @@ pub fn lit(content: Element, on: bool, radius: f32) -> Element {
 
 /// A group of things in a panel.
 pub fn tile(content: Element) -> Element {
-    content.background_shape(Token::custom(TILE), round(16.0))
+    content.background_shape(Token::custom(TILE), round(look().corners[1]))
 }
 
 #[cfg(test)]

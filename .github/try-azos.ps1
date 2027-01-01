@@ -53,6 +53,26 @@ Click ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width - 60) 12
 Start-Sleep 5
 Save-Screen 'azos-quick.png'
 
+# The other styles, from the quick settings, then back to the first one.
+$size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+Click ($size.Width - 133) 308
+Start-Sleep 4
+Click 24 14
+Start-Sleep 3
+Save-Screen 'azos-glass.png'
+Click ($size.Width - 60) 12
+Start-Sleep 3
+Click ($size.Width - 61) 304
+Start-Sleep 4
+Press-Win
+Start-Sleep 3
+Save-Screen 'azos-strip.png'
+Click ($size.Width - 60) ($size.Height - 20)
+Start-Sleep 3
+Save-Screen 'azos-corner.png'
+Click ($size.Width - 206) ($size.Height - 88)
+Start-Sleep 4
+
 # A click in Notepad closes them, then the pointer stays on its icon, the fourth of the Dock.
 $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Click 300 400

@@ -320,9 +320,9 @@ fn whole(screen: &Screen) -> Area {
     }
 }
 
-/// Puts a window along the edge of a screen, above the taskbar or in its place. Maximized windows leave it its room.
-/// Gives its place, in points.
-pub fn put(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
+/// Keeps the edge of a screen for a window, above the taskbar or in its place: maximized windows leave it its room.
+/// Gives this place, in points.
+pub fn reserve(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
     let height = pixels(height, screen);
     let area = RUNNING.with_borrow_mut(|r| {
         if !r.edges.contains_key(name)
@@ -338,14 +338,12 @@ pub fn put(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
         }
     });
     let points = |pixels: i32| pixels as f32 / screen.scale;
-    let frame = Rect::new(
+    Rect::new(
         points(area.left),
         points(area.top),
         points(area.right - area.left),
         points(area.bottom - area.top),
-    );
-    set_window_frame_on(name, screen, frame);
-    frame
+    )
 }
 
 /// Gives the edge of a window back, before it closes.
@@ -359,7 +357,7 @@ pub fn uncover() {
         let places = place::all();
         r.hidden.retain(|rank| *rank < places.len());
         for (rank, place) in places.iter().enumerate() {
-            let names = [place::bar(rank), place::dock(rank)];
+            let names = place::windows(rank);
             if r.covered == Some(whole(&place.screen)) {
                 if r.hidden.insert(rank) {
                     names.into_iter().for_each(hide_window);

@@ -156,15 +156,13 @@ pub fn replace_taskbar(on: bool) {
     println!("taskbar: {}", !on);
 }
 
-/// Gives the place of the window.
-pub fn put(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
+/// The strip along the edge of a screen.
+pub fn reserve(screen: &Screen, _: &str, edge: Edge, height: f32) -> Rect {
     let f = screen.frame;
     let y = match edge {
         Edge::Top => f.y(),
         Edge::Bottom => f.max_y() - height,
     };
-    let frame = Rect::new(f.x(), y, f.width(), height);
-    set_window_frame_on(name, screen, frame);
     on_main(|desktop| {
         desktop.update(|d| {
             for (rank, place) in place::all().into_iter().enumerate() {
@@ -173,7 +171,7 @@ pub fn put(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
             }
         })
     });
-    frame
+    Rect::new(f.x(), y, f.width(), height)
 }
 
 pub fn release(_: &str) {}
