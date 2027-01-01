@@ -70,7 +70,7 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Urgency**: not blocking (item 2 is enough to cover the screen).
 
 ### [ ] 11. A `Canvas` in a button
-- **What is missing**: a `Canvas` inside a `Button` takes the click, and the button does nothing. Text, images and symbols let it through. Seen on 0.127.8, not yet released.
+- **What is missing**: a `Canvas` inside a `Button` takes the click, and the button does nothing. Text, images and symbols let it through. Seen on the branch of `.behind_window`, not yet released.
 - **Why**: a button whose picture is drawn, such as the mark of AzOS in the Dock.
 - **Example**: `ButtonWith(Canvas(|cx, size| …).frame(44, 44), action)` runs `action`.
 - **Urgency**: not blocking (`.allows_hit_testing(false)` on the canvas).

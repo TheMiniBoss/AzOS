@@ -58,7 +58,7 @@ pub fn bar(desktop: Shared<Desktop>) -> Element {
         let (name, title) = active.unwrap_or_else(|| ("AzOS".into(), String::new()));
         let corner = HStack![spacing: Spacing::Medium;
             status.map_or_else(|| HStack![].into_element(), symbols),
-            Text(clock).numeric(),
+            Text(clock),
         ]
         .padding_hv(Spacing::Small, 0.0)
         .frame_flex(Flex::new(), fill());
