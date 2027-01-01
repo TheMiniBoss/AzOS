@@ -3,10 +3,12 @@
 
 pub mod apps;
 pub mod behind;
+mod canvas;
 pub mod clock;
 mod com;
 pub mod desktop;
 pub mod edge;
+pub mod preview;
 pub mod rescue;
 pub mod shortcuts;
 pub mod status;

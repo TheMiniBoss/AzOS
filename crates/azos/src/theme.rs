@@ -11,6 +11,11 @@ pub const DOCK_ICON: f32 = 44.0;
 pub const START: Size = Size::new(640.0, 600.0);
 pub const START_ICON: f32 = 48.0;
 pub const QUICK: Size = Size::new(336.0, 236.0);
+/// The picture of a window, and the line of its title over it.
+pub const PREVIEW: Size = Size::new(208.0, 124.0);
+pub const PREVIEW_TITLE: f32 = 24.0;
+/// Around the previews, and between them.
+pub const PREVIEW_GAP: f32 = 8.0;
 /// Between a panel and what it comes from.
 const GAP: f32 = 8.0;
 
@@ -26,6 +31,19 @@ pub fn start_frame(free: Rect) -> Rect {
 pub fn quick_frame(free: Rect) -> Rect {
     let h = QUICK.height.min(free.height() - 2.0 * GAP);
     Rect::new(free.max_x() - QUICK.width - GAP, free.y() + GAP, QUICK.width, h)
+}
+
+/// How many previews fit in this width.
+pub fn previews_in(width: f32) -> usize {
+    (((width - 2.0 * GAP - PREVIEW_GAP) / (PREVIEW.width + PREVIEW_GAP)) as usize).max(1)
+}
+
+/// `count` previews over the Dock, around the middle of an icon as far as the screen allows.
+pub fn preview_frame(free: Rect, center: f32, count: usize) -> Rect {
+    let w = count as f32 * (PREVIEW.width + PREVIEW_GAP) + PREVIEW_GAP;
+    let h = PREVIEW.height + PREVIEW_TITLE + 3.0 * PREVIEW_GAP;
+    let (first, last) = (free.x() + GAP, free.max_x() - GAP - w);
+    Rect::new((center - w / 2.0).min(last).max(first), free.max_y() - h, w, h)
 }
 
 const LIT: &str = "AzOS.Lit";
@@ -88,4 +106,20 @@ pub fn lit(content: Element, on: bool, radius: f32) -> Element {
 /// A group of things in a panel.
 pub fn tile(content: Element) -> Element {
     content.background_shape(Token::custom(TILE), round(16.0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn previews_stay_on_the_screen() {
+        let free = Rect::new(0.0, 32.0, 1000.0, 600.0);
+        let middle = preview_frame(free, 500.0, 2);
+        assert_eq!((middle.center().x, middle.max_y()), (500.0, free.max_y()));
+        assert_eq!(preview_frame(free, 20.0, 2).x(), GAP);
+        let most = previews_in(free.width());
+        let wide = preview_frame(free, 980.0, most);
+        assert!(wide.x() >= GAP && wide.max_x() <= free.width() - GAP);
+    }
 }

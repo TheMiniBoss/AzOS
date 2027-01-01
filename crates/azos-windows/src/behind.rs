@@ -7,9 +7,7 @@ use azos_core::edge::Area;
 use azos_core::wallpaper::{Fit, place};
 use windows::Win32::Foundation::{COLORREF, E_FAIL, GENERIC_READ, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CAPTUREBLT, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
-    DeleteDC, DeleteObject, GdiFlush, GetDC, HALFTONE, ReleaseDC, SRCCOPY, SelectObject, SetStretchBltMode,
-    StretchBlt,
+    CAPTUREBLT, GetDC, HALFTONE, ReleaseDC, SRCCOPY, SetStretchBltMode, StretchBlt,
 };
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppRGBA, IWICImagingFactory, WICBitmapDitherTypeNone,
@@ -21,6 +19,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::core::{Error, HSTRING, PWSTR, Result};
 
+use crate::canvas::Canvas;
 use crate::com::Com;
 
 /// Enough under a blur, whatever the screen.
@@ -143,34 +142,17 @@ impl Wallpaper {
 /// The part `area` of the screen as it is now, at half its size.
 pub fn screen(area: Area) -> Result<Icon> {
     let (w, h) = (area.right - area.left, area.bottom - area.top);
-    let (width, height) = ((w / 2).max(1), (h / 2).max(1));
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            // Negative: rows from the top.
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    // SAFETY: what is made here is freed here, and the pixels are read before, over the size `info` gives.
-    unsafe {
-        let mut pixels = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut pixels, None, 0)?;
+    let small = Canvas::new(w / 2, h / 2)?;
+    // SAFETY: the canvas lives until the end, and the screen is given back.
+    let copied = unsafe {
         let from = GetDC(None);
-        let to = CreateCompatibleDC(Some(from));
-        let before = SelectObject(to, bitmap.into());
-        SetStretchBltMode(to, HALFTONE);
+        SetStretchBltMode(small.dc, HALFTONE);
         let copied = StretchBlt(
-            to,
+            small.dc,
             0,
             0,
-            width,
-            height,
+            w / 2,
+            h / 2,
             Some(from),
             area.left,
             area.top,
@@ -178,29 +160,13 @@ pub fn screen(area: Area) -> Result<Icon> {
             h,
             SRCCOPY | CAPTUREBLT,
         );
-        let _ = GdiFlush();
-        let length = width as usize * height as usize * 4;
-        let mut rgba = if pixels.is_null() {
-            Vec::new()
-        } else {
-            std::slice::from_raw_parts(pixels.cast::<u8>(), length).to_vec()
-        };
-        SelectObject(to, before);
-        let _ = DeleteDC(to);
         ReleaseDC(None, from);
-        let _ = DeleteObject(bitmap.into());
-        if !copied.as_bool() || rgba.is_empty() {
-            return Err(Error::new(E_FAIL, "the screen cannot be read"));
-        }
-        for p in rgba.chunks_exact_mut(4) {
-            p.swap(0, 2);
-            p[3] = 255;
-        }
-        Ok(Icon {
-            width: width as u32,
-            height: height as u32,
-            rgba,
-        })
+        copied
+    };
+    if copied.as_bool() {
+        Ok(small.picture())
+    } else {
+        Err(Error::new(E_FAIL, "the screen cannot be read"))
     }
 }
 

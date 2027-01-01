@@ -3,13 +3,14 @@
 use azos_core::apps::{App, SETTINGS, search};
 use azos_core::dock::{Click, Item};
 use azos_core::status::{Battery, Network, Sound, Status};
+use azos_core::windows::WindowId;
 use veka::graphics::CornerRadii;
 use veka::prelude::*;
 use veka::ui::views::{KeyPressResult, stack};
 
 use crate::desktop::{Behind, Desktop, Panel, pin, show, show_taskbar, toggle, use_win_key};
 use crate::system::{self, Power};
-use crate::theme;
+use crate::{preview, theme};
 
 fn row(views: Vec<Element>, spacing: Spacing) -> Element {
     stack(Axis::Horizontal, spacing, views)
@@ -138,7 +139,7 @@ pub fn dock(desktop: Shared<Desktop>) -> Element {
         let side = ((width - 80.0) / (items.len() + 1) as f32 - 10.0).clamp(20.0, theme::DOCK_ICON);
         let opener = desktop.clone();
         let mut tiles = vec![
-            tile("Start", mark(side), side, Mark::None, move || {
+            tile("Start", mark(side), side, Mark::None, None, move || {
                 toggle(&opener, Panel::Start)
             }),
             Rectangle()
@@ -220,8 +221,17 @@ fn dock_item(
         menu.push(Button(label, move || system::close(&windows)));
     }
     let (name, key, desktop) = (item.name.clone(), item.key.clone(), desktop.clone());
-    tile(&name, picture, side, under, move || {
+    let previews = (!item.windows.is_empty()).then(|| {
+        let (desktop, key) = (desktop.clone(), key.clone());
+        move |icon: Option<Rect>| {
+            let icon = icon.map(|r| (key.clone(), r.center().x));
+            preview::point(&desktop, icon);
+        }
+    });
+    let previews = previews.map(|p| std::rc::Rc::new(p) as std::rc::Rc<dyn Fn(Option<Rect>)>);
+    tile(&name, picture, side, under, previews, move || {
         if let Some(click) = item.click() {
+            preview::close(&desktop);
             show(&desktop, None);
             system::click(click);
         }
@@ -230,13 +240,22 @@ fn dock_item(
     .id(key)
 }
 
-/// An icon to click, that grows under the pointer, with a mark under it.
-fn tile(name: &str, picture: Element, side: f32, under: Mark, action: impl FnMut() + 'static) -> Element {
+/// An icon to click, that grows under the pointer, with a mark under it. `previews` takes its place in the Dock when
+/// the pointer comes, then nothing when it leaves.
+fn tile(
+    name: &str,
+    picture: Element,
+    side: f32,
+    under: Mark,
+    previews: Option<std::rc::Rc<dyn Fn(Option<Rect>)>>,
+    action: impl FnMut() + 'static,
+) -> Element {
     let name = name.to_string();
     let action = std::rc::Rc::new(std::cell::RefCell::new(action));
     component(move || {
         let over = State::new(false);
-        let action = action.clone();
+        let place = State::new(Rect::ZERO);
+        let (action, previews) = (action.clone(), previews.clone());
         let (width, color) = match under {
             Mark::None => (4.0_f32, Color::Clear.into()),
             Mark::Open => (4.0, Paint::from(Token::Foreground.opacity(0.55))),
@@ -251,14 +270,96 @@ fn tile(name: &str, picture: Element, side: f32, under: Mark, action: impl FnMut
                 .animation(Animation::snappy(), over.get()),
             Capsule().fill(color).frame(width, 4).animation(Animation::snappy(), width.to_bits()),
         ];
-        ButtonWith(content, move || (action.borrow_mut())())
+        let button = ButtonWith(content, move || (action.borrow_mut())())
             .button_style(ButtonStyle::Plain)
-            .accessibility_label(name.clone())
-            .help(name.clone())
+            .accessibility_label(name.clone());
+        // The previews say more than the name.
+        let button = if previews.is_some() {
+            button
+        } else {
+            button.help(name.clone())
+        };
+        button
             // Exactly: a plain button takes margins where it is free to.
             .frame(side + 10.0, side + 8.0)
-            .on_hover(move |on| over.set(on))
+            .on_geometry_change(move |r| place.set(r))
+            .on_hover(move |on| {
+                over.set(on);
+                if let Some(previews) = &previews {
+                    previews(on.then(|| place.get()));
+                }
+            })
     })
+}
+
+// The previews of the windows of an app
+
+pub fn previews(desktop: Shared<Desktop>) -> Element {
+    component(move || {
+        let (cards, behind) = desktop.with(|d| {
+            let Some(shown) = &d.preview else {
+                return (Vec::new(), None);
+            };
+            let item = d.dock().into_iter().find(|i| i.key == shown.key);
+            let icon = item.and_then(|i| d.icon(i.app.as_deref(), i.program.as_deref()));
+            let cards = preview::windows(d, &shown.key).into_iter().map(|id| {
+                let window = d.windows.windows().iter().find(|w| w.id == id);
+                let title = window.map(|w| w.title.clone()).unwrap_or_default();
+                (id, title, d.pictures.get(&id).cloned(), icon.clone())
+            });
+            (cards.collect(), shown.behind.clone())
+        });
+        let count = cards.len();
+        let cards = cards.into_iter().map(|c| card(&desktop, c)).collect();
+        let content = stack(Axis::Horizontal, Spacing::Small, cards).padding(theme::PREVIEW_GAP);
+        let (held, fitted) = (desktop.clone(), desktop.clone());
+        let panel = theme::panel(content.frame_flex(fill(), fill()))
+            .on_hover(move |on| preview::hold(&held, on))
+            .on_change(count, move || preview::fit(&fitted));
+        root(panel, behind)
+    })
+}
+
+type Card = (WindowId, String, Option<ImageData>, Option<ImageData>);
+
+fn card(desktop: &Shared<Desktop>, (id, title, picture, icon): Card) -> Element {
+    let Size { width, height } = theme::PREVIEW;
+    let inside = match picture {
+        Some(picture) => Image(picture)
+            .resizable()
+            .scaled_to_fit()
+            .mask(RoundedRectangle(6.0).fill(Color::White))
+            .frame(width - 12.0, height - 12.0),
+        None => icon_view(icon, &title, 48.0).frame(width - 12.0, height - 12.0),
+    };
+    let desktop = desktop.clone();
+    let open = plain(inside.frame(width, height), false, 12.0, move || {
+        preview::close(&desktop);
+        system::click(Click::Activate(id));
+    })
+    .accessibility_label(title.clone())
+    .frame(width, height);
+    let close = plain(
+        SystemImage("xmark")
+            .font(Font::Footnote)
+            .frame(theme::PREVIEW_TITLE, theme::PREVIEW_TITLE),
+        false,
+        theme::PREVIEW_TITLE / 2.0,
+        move || system::close(&[id]),
+    )
+    .accessibility_label("Close")
+    .frame(theme::PREVIEW_TITLE, theme::PREVIEW_TITLE);
+    VStack![spacing: Spacing::Small;
+        HStack![spacing: Spacing::Xs;
+            Text(title).font(Font::Footnote).line_limit(1),
+            Spacer(),
+            close,
+        ]
+        .padding_hv(Spacing::Xs, 0.0)
+        .frame(width, theme::PREVIEW_TITLE),
+        open,
+    ]
+    .id(id.0 as i64)
 }
 
 /// The icon of an app, or its first letter until it is read.

@@ -18,10 +18,10 @@ over AzOS, or `azos.exe` alone. The Windows key or Ctrl+Alt+Space opens the star
 panel. Win+E, Win+L and the others keep their role, and the power menu gives the key back to Windows. **Quit AzOS** is in its power menu.
 
 It joins two ways of working. From one, a thin bar at the top with the app in use and a floating Dock whose icons grow
-under the pointer. From the other, a start panel over the Dock that searches as you type, apps to pin with a right click,
-a mark under the open ones, and quick settings in the corner. All of it lies on the matter of Veka's popovers, which bends
-what is behind: the wallpaper under the bar and the Dock, and the screen as it was when a panel opens. That picture stays
-in memory until the next one.
+under the pointer. From the other, a start panel over the Dock that searches as you type, apps to pin with a right
+click, a mark under the open ones, previews of their windows, and quick settings in the corner. All of it lies on the
+matter of Veka's popovers, which bends what is behind: the wallpaper under the bar and the Dock, and the screen as it
+was when a panel opens. That picture stays in memory until the next one.
 
 Under `azos-rescue`, AzOS takes the place of the Windows taskbar. It comes back when AzOS quits or crashes, and the power
 menu shows it at any time, for the icons of the apps in the background. If it ever stays hidden, run `azos-rescue` alone.

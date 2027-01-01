@@ -1,15 +1,17 @@
 //! What the views show, and what they can ask for.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use azos_core::apps::{App, Icon};
 use azos_core::clock::Clock;
 use azos_core::dock::{self, Item};
 use azos_core::status::Status;
-use azos_core::windows::WindowList;
+use azos_core::windows::{WindowId, WindowList};
 use veka::prelude::*;
+use veka::ui::run_on_main_thread;
 
-use crate::system;
+use crate::{preview, system};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -31,6 +33,9 @@ pub struct Desktop {
     pub wallpaper: Option<Behind>,
     /// What was on screen when the panel opened.
     pub screen: Option<Behind>,
+    pub preview: Option<preview::Shown>,
+    /// Small pictures of the windows, for the previews.
+    pub pictures: HashMap<WindowId, ImageData>,
 }
 
 /// A picture, and where it lies on the screen, in points.
@@ -73,6 +78,25 @@ impl Desktop {
             .find_map(|of| self.icons.get(of))
             .cloned()
     }
+}
+
+thread_local! {
+    /// For what comes from another thread.
+    static DESKTOP: RefCell<Option<Shared<Desktop>>> = const { RefCell::new(None) };
+}
+
+/// The desktop that [`on_main`] finds.
+pub fn keep(desktop: &Shared<Desktop>) {
+    DESKTOP.set(Some(desktop.clone()));
+}
+
+/// From any thread, does this on the one of the interface.
+pub fn on_main(action: impl FnOnce(&Shared<Desktop>) + Send + 'static) {
+    run_on_main_thread(move || {
+        if let Some(desktop) = DESKTOP.with_borrow(Clone::clone) {
+            action(&desktop);
+        }
+    });
 }
 
 pub fn image(icon: Icon) -> Option<ImageData> {
@@ -126,6 +150,9 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<Panel>) {
     let before = desktop.with(|d| d.open);
     if before == panel {
         return;
+    }
+    if panel.is_some() {
+        preview::close(desktop);
     }
     if let Some(before) = before {
         hide_window(before.window());
