@@ -15,6 +15,10 @@ use veka::prelude::*;
 
 use desktop::{Desktop, Panel};
 
+/// Until they have their place.
+const BAR: f32 = 32.0;
+const DOCK: f32 = 88.0;
+
 /// A window of the shell: over the apps, and in no list of windows.
 fn shell(id: &str, title: &str, size: Size) -> Window {
     Window::new(title)
@@ -36,17 +40,22 @@ fn on_screen(app: App, desktop: &Shared<Desktop>, rank: usize) -> App {
     };
     app.window_group(
         place::bar(rank),
-        window(place::bar(rank), "bar", theme::BAR),
+        window(place::bar(rank), "bar", BAR),
         move || views::bar(bar.clone(), rank).on_appear(|| place::update(&screens())),
     )
     .window_group(
         place::dock(rank),
-        window(place::dock(rank), "Dock", theme::DOCK),
+        window(place::dock(rank), "Dock", DOCK),
         move || views::dock(dock.clone(), rank).on_appear(|| place::update(&screens())),
     )
 }
 
+const ID: &str = "AzOS";
+
 fn main() {
+    // Before the windows, which depend on the saved style.
+    veka::ui::set_app_id(ID);
+    let look = theme::look();
     let desktop = Shared::new(Desktop::default());
     let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
     let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop.clone());
@@ -57,23 +66,28 @@ fn main() {
         .map_or(1280.0, |s| s.frame.width());
 
     let app = App::new()
-        .app_id("AzOS")
+        .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
         .activation_policy(ActivationPolicy::Accessory)
         .window_with(
-            shell("bar", "AzOS bar", Size::new(width, theme::BAR)).activates(false),
+            shell("bar", "AzOS bar", Size::new(width, BAR))
+                .activates(false)
+                .visible(look.bar.is_some()),
+            move || views::bar(bar.clone(), 0).on_appear(|| place::update(&screens())),
+        )
+        .window_with(
+            shell("dock", "AzOS Dock", Size::new(width, look.dock + look.above)).activates(false),
             move || {
                 let started = started.clone();
-                views::bar(bar.clone(), 0).on_appear(move || system::start(&started))
+                views::dock(dock.clone(), 0).on_appear(move || {
+                    place::update(&screens());
+                    system::start(&started);
+                })
             },
         )
         .window_with(
-            shell("dock", "AzOS Dock", Size::new(width, theme::DOCK)).activates(false),
-            move || views::dock(dock.clone(), 0).on_appear(|| place::update(&screens())),
-        )
-        .window_with(
-            shell(Panel::Start.window(), "AzOS start", theme::START).visible(false),
+            shell(Panel::Start.window(), "AzOS start", look.start).visible(false),
             move || views::start(start.clone()),
         )
         .window_with(
