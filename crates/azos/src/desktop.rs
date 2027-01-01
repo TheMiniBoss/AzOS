@@ -11,7 +11,7 @@ use azos_core::windows::{WindowId, WindowList};
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{preview, system};
+use crate::{place, preview, system, theme};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -21,16 +21,16 @@ pub struct Desktop {
     icons: HashMap<String, ImageData>,
     pub status: Option<Status>,
     pub clock: Clock,
-    /// The panel on screen.
-    pub open: Option<Panel>,
+    /// The panel that is open, and on which screen.
+    pub open: Option<(Panel, usize)>,
     /// The apps the user pinned; `None` until the first change.
     pub pins: Option<Vec<String>>,
     /// Whether the taskbar of Windows stays on screen; `None` when AzOS cannot hide it.
     pub taskbar: Option<bool>,
     /// Whether the Windows key alone opens the start panel.
     pub win_key: bool,
-    /// What is behind the bar and the Dock.
-    pub wallpaper: Option<Behind>,
+    /// What is behind the bar and the Dock, by the identity of the screen.
+    pub wallpapers: HashMap<String, Behind>,
     /// What was on screen when the panel opened.
     pub screen: Option<Behind>,
     pub preview: Option<preview::Shown>,
@@ -63,6 +63,10 @@ impl Desktop {
 
     pub fn pins(&self) -> Vec<String> {
         self.pins.clone().unwrap_or_else(|| dock::first_pins(&self.apps))
+    }
+
+    pub fn wallpaper(&self, rank: usize) -> Option<Behind> {
+        self.wallpapers.get(&screens().get(rank)?.id).cloned()
     }
 
     pub fn add_icon(&mut self, of: String, icon: Icon) {
@@ -145,8 +149,8 @@ pub fn use_win_key(desktop: &Shared<Desktop>, on: bool) {
     system::use_win_key(on);
 }
 
-/// Opens a panel, or closes the one on screen: there is one at a time.
-pub fn show(desktop: &Shared<Desktop>, panel: Option<Panel>) {
+/// Opens a panel on a screen, or closes the one that is open: there is one at a time.
+pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
     let before = desktop.with(|d| d.open);
     if before == panel {
         return;
@@ -154,24 +158,31 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<Panel>) {
     if panel.is_some() {
         preview::close(desktop);
     }
-    if let Some(before) = before {
+    if let Some((before, _)) = before {
         hide_window(before.window());
     }
-    let screen = panel.and_then(|_| system::behind_panel());
+    let screen = panel.and_then(|(_, rank)| system::behind_panel(rank));
     desktop.update(|d| {
         d.open = panel;
         if panel.is_some() {
             d.screen = screen;
         }
     });
-    if let Some(panel) = panel {
+    if let Some((panel, rank)) = panel {
+        if let Some(place) = place::of(rank) {
+            let frame = match panel {
+                Panel::Start => theme::start_frame(place.free),
+                Panel::Quick => theme::quick_frame(place.free),
+            };
+            set_window_frame_on(panel.window(), &place.screen, frame);
+        }
         show_window(panel.window());
         system::close_outside();
     }
 }
 
-/// Opens this panel, or closes it if it is open.
-pub fn toggle(desktop: &Shared<Desktop>, panel: Panel) {
-    let open = desktop.with(|d| d.open);
-    show(desktop, (open != Some(panel)).then_some(panel));
+/// Opens this panel on this screen, or closes it if it is open there.
+pub fn toggle(desktop: &Shared<Desktop>, panel: Panel, rank: usize) {
+    let (open, wanted) = (desktop.with(|d| d.open), Some((panel, rank)));
+    show(desktop, wanted.filter(|_| open != wanted));
 }

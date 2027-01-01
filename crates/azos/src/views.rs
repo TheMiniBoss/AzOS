@@ -46,7 +46,7 @@ fn plain(content: impl Into<Element>, on: bool, radius: f32, action: impl FnMut(
 
 // The bar
 
-pub fn bar(desktop: Shared<Desktop>) -> Element {
+pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
     component(move || {
         let (status, clock, active, open, behind) = desktop.with(|d| {
             let item = d.dock().into_iter().find(|i| i.active.is_some());
@@ -54,7 +54,7 @@ pub fn bar(desktop: Shared<Desktop>) -> Element {
                 let window = d.windows.windows().iter().find(|w| Some(w.id) == i.active);
                 (i.name, window.map(|w| w.title.clone()).unwrap_or_default())
             });
-            (d.status, d.clock.to_string(), active, d.open, d.wallpaper.clone())
+            (d.status, d.clock.to_string(), active, d.open, d.wallpaper(rank))
         });
         let (name, title) = active.unwrap_or_else(|| ("AzOS".into(), String::new()));
         let corner = HStack![spacing: Spacing::Medium;
@@ -68,7 +68,7 @@ pub fn bar(desktop: Shared<Desktop>) -> Element {
             Text(name).font_weight(Weight::SemiBold).line_limit(1),
             Text(title).foreground(Token::Foreground.secondary()).line_limit(1),
             Spacer(),
-            plain(corner, open == Some(Panel::Quick), 8.0, move || toggle(&opener, Panel::Quick))
+            plain(corner, open == Some((Panel::Quick, rank)), 8.0, move || toggle(&opener, Panel::Quick, rank))
                 .accessibility_label("Quick settings"),
         ]
         .font(Font::Footnote)
@@ -122,25 +122,22 @@ fn level(battery: Battery) -> &'static str {
 
 // The Dock
 
-pub fn dock(desktop: Shared<Desktop>) -> Element {
+pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
     component(move || {
         let (items, open, behind) = desktop.with(|d| {
             let items = d.dock().into_iter().map(|i| {
                 let icon = d.icon(i.app.as_deref(), i.program.as_deref());
                 (i, icon)
             });
-            (items.collect::<Vec<_>>(), d.open, d.wallpaper.clone())
+            (items.collect::<Vec<_>>(), d.open, d.wallpaper(rank))
         });
         // They shrink rather than leave the screen.
-        let width = screens()
-            .iter()
-            .find(|s| s.primary)
-            .map_or(1280.0, |s| s.frame.width());
+        let width = screens().get(rank).map_or(1280.0, |s| s.frame.width());
         let side = ((width - 80.0) / (items.len() + 1) as f32 - 10.0).clamp(20.0, theme::DOCK_ICON);
         let opener = desktop.clone();
         let mut tiles = vec![
             tile("Start", mark(side), side, Mark::None, None, move || {
-                toggle(&opener, Panel::Start)
+                toggle(&opener, Panel::Start, rank)
             }),
             Rectangle()
                 .fill(Token::Foreground.opacity(0.18))
@@ -148,9 +145,9 @@ pub fn dock(desktop: Shared<Desktop>) -> Element {
                 .padding_hv(4.0, 0.0),
         ];
         // The start panel is in use as an app is.
-        let starting = open == Some(Panel::Start);
+        let starting = open.is_some_and(|(panel, _)| panel == Panel::Start);
         for (item, icon) in items {
-            tiles.push(dock_item(&desktop, item, icon, side, starting));
+            tiles.push(dock_item(&desktop, rank, item, icon, side, starting));
         }
         let content = row(tiles, Spacing::Xxs).padding(Spacing::Small);
         let island = theme::island(content).frame_flex(fill(), fill());
@@ -194,6 +191,7 @@ enum Mark {
 
 fn dock_item(
     desktop: &Shared<Desktop>,
+    rank: usize,
     item: Item,
     icon: Option<ImageData>,
     side: f32,
@@ -224,7 +222,11 @@ fn dock_item(
     let previews = (!item.windows.is_empty()).then(|| {
         let (desktop, key) = (desktop.clone(), key.clone());
         move |icon: Option<Rect>| {
-            let icon = icon.map(|r| (key.clone(), r.center().x));
+            let at = |r: Rect| preview::Icon {
+                rank,
+                center: r.center().x,
+            };
+            let icon = icon.map(|r| (key.clone(), at(r)));
             preview::point(&desktop, icon);
         }
     });
@@ -302,11 +304,13 @@ pub fn previews(desktop: Shared<Desktop>) -> Element {
             };
             let item = d.dock().into_iter().find(|i| i.key == shown.key);
             let icon = item.and_then(|i| d.icon(i.app.as_deref(), i.program.as_deref()));
-            let cards = preview::windows(d, &shown.key).into_iter().map(|id| {
-                let window = d.windows.windows().iter().find(|w| w.id == id);
-                let title = window.map(|w| w.title.clone()).unwrap_or_default();
-                (id, title, d.pictures.get(&id).cloned(), icon.clone())
-            });
+            let cards = preview::windows(d, &shown.key, shown.icon.rank)
+                .into_iter()
+                .map(|id| {
+                    let window = d.windows.windows().iter().find(|w| w.id == id);
+                    let title = window.map(|w| w.title.clone()).unwrap_or_default();
+                    (id, title, d.pictures.get(&id).cloned(), icon.clone())
+                });
             (cards.collect(), shown.behind.clone())
         });
         let count = cards.len();
