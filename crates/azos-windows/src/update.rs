@@ -11,8 +11,8 @@ use azos_core::update::{Folder, LIST, PROGRAMS, Release};
 use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-/// Where the releases are. The code of AzOS is private, its programs are not.
-const RELEASES: &str = "https://github.com/TheMiniBoss/AzOS-Releases/releases";
+/// Where the releases are.
+const RELEASES: &str = "https://github.com/TheMiniBoss/AzOS/releases";
 /// Another place, to try an update: `file:///C:/releases`.
 const VARIABLE: &str = "AZOS_RELEASES";
 

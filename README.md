@@ -44,10 +44,9 @@ background. The quick settings then offer **Restart AzOS**; without a click, the
 time AzOS starts. If it does not start or keeps crashing, `azos-rescue` puts the last version back, and AzOS waits for
 the one after. The power menu of the start panel shows the version in use.
 
-Each change merged in `main` is published in [AzOS-Releases](https://github.com/TheMiniBoss/AzOS-Releases), which holds
-only the programs. CI needs a `RELEASES_TOKEN` secret that can write its contents; without it, nothing is published.
-The sums of `azos-update.txt` find a damaged download. They do not prove who made it: whoever can publish there can
-update every AzOS.
+Each change merged in `main` is published in the [releases](https://github.com/TheMiniBoss/AzOS/releases), where AzOS
+looks for them. The sums of `azos-update.txt` find a damaged download. They do not prove who made it: whoever can publish
+there can update every AzOS.
 
 Programs built here have no number and look for no update. To try one: `AZOS_BUILD=1 cargo build --release`, and
 `AZOS_RELEASES=file:///C:/folder`, filled by [`.github/release.ps1`](.github/release.ps1).
