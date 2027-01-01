@@ -60,6 +60,10 @@ Start-Sleep 2
 [AzOS.Keys]::SetCursorPos(($size.Width / 2 + 89), ($size.Height - 47)) | Out-Null
 Start-Sleep 4
 Save-Screen 'azos-previews.png'
+# The cross of the preview closes Notepad.
+Click ($size.Width / 2 + 177) ($size.Height - 240)
+Start-Sleep 3
+$closed = -not (Get-Process notepad -ErrorAction SilentlyContinue)
 [AzOS.Keys]::SetCursorPos(300, 400) | Out-Null
 
 Get-Content $log
@@ -67,6 +71,26 @@ Write-Host "Free area: $before, then $([System.Windows.Forms.Screen]::PrimaryScr
 $azos = Get-Process azos -ErrorAction SilentlyContinue
 $failed = $rescue.HasExited -or -not $azos -or (Get-Content $log)
 $hidden = -not (Test-Taskbar)
+
+# Another program draws the wallpaper, as Wallpaper Engine does. Veka then captures what is under the bar and the Dock,
+# which leave the pictures of the screen.
+$live = @'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Name W -Namespace L -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetShellWindow(); [DllImport("user32.dll")] public static extern System.IntPtr SetParent(System.IntPtr a, System.IntPtr b);'
+$form = New-Object System.Windows.Forms.Form -Property @{ FormBorderStyle = 'None'; StartPosition = 'Manual'; BackColor = 'DeepPink'; ShowInTaskbar = $false }
+$form.Bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$form.Add_Shown({ [L.W]::SetParent($form.Handle, [L.W]::GetShellWindow()) | Out-Null })
+[System.Windows.Forms.Application]::Run($form)
+'@
+$live | Set-Content target/live.ps1
+$wallpaper = Start-Process powershell -ArgumentList '-File', 'target/live.ps1' -PassThru -WindowStyle Hidden
+Start-Sleep 12
+Save-Screen 'azos-live.png'
+Get-Content $log
+$stayed = [bool](Get-Process azos -ErrorAction SilentlyContinue)
+Stop-Process $wallpaper
+Start-Sleep 4
+Save-Screen 'azos-still.png'
 
 # It crashes until the rescue program gives up: the taskbar must be back.
 for ($i = 0; $i -lt 60 -and -not $rescue.HasExited; $i++) {
@@ -83,5 +107,7 @@ Get-Content $log
 if (-not $rescue.HasExited) { $rescue.Kill() }
 Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
 if ($failed) { throw 'AzOS did not stay open without an error' }
+if (-not $closed) { throw 'The cross of the preview did not close Notepad' }
+if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }

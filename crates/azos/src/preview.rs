@@ -104,17 +104,12 @@ fn set(desktop: &Shared<Desktop>, icon: Option<(String, Icon)>) {
                 set_window_frame_on(WINDOW, &screen, frame);
             }
             show_window(WINDOW);
-            system::follow_pictures(windows, rank);
+            system::keep_live(&windows);
         }
         _ if before.is_some() => {
             hide_window(WINDOW);
-            system::follow_pictures(Vec::new(), 0);
-            desktop.update(|d| {
-                d.preview = None;
-                // A minimized window keeps its last picture.
-                let windows = d.windows.windows();
-                d.pictures.retain(|id, _| windows.iter().any(|w| w.id == *id));
-            });
+            system::keep_live(&[]);
+            desktop.update(|d| d.preview = None);
         }
         _ => {}
     }

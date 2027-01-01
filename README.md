@@ -21,7 +21,9 @@ It joins two ways of working. From one, a thin bar at the top with the app in us
 under the pointer. From the other, a start panel over the Dock that searches as you type, apps to pin with a right
 click, a mark under the open ones, previews of their windows, and quick settings in the corner. All of it lies on the
 matter of Veka's popovers, which bends what is behind: the wallpaper under the bar and the Dock, and the screen as it
-was when a panel opens. That picture stays in memory until the next one.
+was when a panel opens. That picture stays in memory until the next one. When another program draws the wallpaper, such as Wallpaper Engine,
+Veka captures it live under the bar and the Dock. Windows then leaves both out of the screenshots and of a shared
+screen.
 
 Each screen has its own bar and Dock, up to eight, which come and go with it. A panel opens on the screen of the click, or
 of the pointer for the Windows key.

@@ -51,18 +51,23 @@ fn main() {
     let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
     let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop.clone());
     let others = desktop;
+    let app = App::new();
     let width = screens()
         .iter()
         .find(|s| s.primary)
         .map_or(1280.0, |s| s.frame.width());
+    // From the launch: the way Veka draws depends on it.
+    let live = screens().iter().any(system::is_live);
 
-    let app = App::new()
+    let app = app
         .app_id("AzOS")
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
         .activation_policy(ActivationPolicy::Accessory)
         .window_with(
-            shell("bar", "AzOS bar", Size::new(width, theme::BAR)).activates(false),
+            shell("bar", "AzOS bar", Size::new(width, theme::BAR))
+                .activates(false)
+                .capture_behind(live),
             move || {
                 let started = started.clone();
                 views::bar(bar.clone(), 0).on_appear(move || system::start(&started))
