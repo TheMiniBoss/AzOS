@@ -130,7 +130,8 @@ mod tests {
     #[test]
     fn hears_the_key_alone_and_leaves_the_others() {
         let _keyboard = KEYBOARD.lock().unwrap_or_else(|e| e.into_inner());
-        let with_win: Shortcut = "Win+F22".parse().unwrap();
+        // Windows has Win+F22 and others for itself.
+        let with_win: Shortcut = "Alt+Win+F18".parse().unwrap();
         let (send, pressed) = mpsc::channel();
         let (_held, given) = Shortcuts::new(vec![ALONE, with_win], move |i| send.send(i).unwrap()).unwrap();
         assert!(given.iter().all(Result::is_ok), "{given:?}");
@@ -140,7 +141,7 @@ mod tests {
         press(&[winkey::WIN[0]]);
         assert_eq!(next(5000), Ok(0));
         // As Win+E: the shortcut works, and is not the key alone.
-        press(&[winkey::WIN[0], with_win.key]);
+        press(&[winkey::WIN[0], 0x12, with_win.key]);
         assert_eq!(next(5000), Ok(1));
         assert!(next(500).is_err());
 
