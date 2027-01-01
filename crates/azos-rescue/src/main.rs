@@ -8,8 +8,10 @@ fn main() -> ExitCode {
 
     let mut arguments = std::env::args_os().skip(1);
     let Some(program) = arguments.next() else {
+        azos_windows::taskbar::show(true);
         eprintln!(
-            "azos-rescue PROGRAM [ARGUMENTS…]: starts a program, gives the Windows desktop back if it fails"
+            "azos-rescue PROGRAM [ARGUMENTS…]: starts a program, gives the Windows desktop back if it fails.\n\
+             Alone, it only shows the taskbar again."
         );
         return ExitCode::FAILURE;
     };
@@ -28,6 +30,7 @@ fn main() -> ExitCode {
         };
         eprintln!("{what}: {then}.");
     });
+    azos_windows::taskbar::show(true);
     if let Err(e) = azos_windows::desktop::restore() {
         eprintln!("The Windows desktop does not open: {e}. Press Ctrl+Shift+Esc, then run explorer.exe.");
         return ExitCode::FAILURE;

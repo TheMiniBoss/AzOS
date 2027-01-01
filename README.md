@@ -22,7 +22,9 @@ a mark under the open ones, and quick settings in the corner. All of it lies on 
 what is behind: the wallpaper under the bar and the Dock, and the screen as it was when a panel opens. That picture stays
 in memory until the next one.
 
-AzOS opens beside the Windows taskbar and changes no setting: once it is closed, everything is as before. Its whole look
+Under `azos-rescue`, AzOS takes the place of the Windows taskbar. It comes back when AzOS quits or crashes, and the power
+menu shows it at any time, for the icons of the apps in the background. If it ever stays hidden, run `azos-rescue` alone.
+Started without `azos-rescue`, AzOS leaves the taskbar where it is. It changes no setting of Windows. Its whole look
 is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
 
 Without Windows, `cargo run -p azos` shows the views with sample data, through the

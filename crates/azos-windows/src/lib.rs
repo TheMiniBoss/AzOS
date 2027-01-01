@@ -11,5 +11,6 @@ pub mod rescue;
 pub mod shortcuts;
 pub mod status;
 pub mod system;
+pub mod taskbar;
 mod thread;
 pub mod windows;

@@ -20,7 +20,8 @@ The foundation draws nothing and does not depend on Veka, so it moves forward wh
 
 ## What it does not do
 
-- It does not hide the taskbar, touch the registry or replace Explorer. The rescue program comes before all of that.
+- It does not touch the registry or replace Explorer. AzOS hides the taskbar only under the rescue program, which shows it
+  again.
 - No DLL in other apps, no administrator rights.
 - Not yet the AzOS window buttons in other apps (Chrome and Discord included). They are planned later, as an experimental
   option: `azos-windows` already gives the state of each window.
