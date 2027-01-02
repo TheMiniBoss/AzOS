@@ -154,6 +154,7 @@ pub fn cover_buttons(_: &[String]) {
         parts: [Kind::Minimize, Kind::Zoom, Kind::Close]
             .map(|kind| (kind, 46.0))
             .into(),
+        height: 30.0,
         above: 0.0,
         maximized: slot == 2,
         active,

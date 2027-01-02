@@ -333,6 +333,7 @@ impl Keeper {
                 .iter()
                 .map(|(kind, w)| (*kind, *w as f32 / known.scale))
                 .collect(),
+            height: (found.area.bottom - found.area.top) as f32 / known.scale,
             above: found.area.top as f32 / known.scale,
             maximized: known.maximized,
             active: known.active,

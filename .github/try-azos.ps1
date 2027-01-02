@@ -150,7 +150,7 @@ Click 740 76
 Start-Sleep 2
 $zoomed = [AzOS.Keys]::IsZoomed($window)
 Save-Screen 'azos-zoomed.png'
-Click ($size.Width - 1) 34
+Click ($size.Width - 1) 33
 Start-Sleep 3
 $left = -not [AzOS.Keys]::IsWindowVisible($window)
 Save-Screen 'azos-left.png'

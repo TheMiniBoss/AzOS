@@ -7,7 +7,7 @@ use veka::prelude::*;
 use veka::ui::views::stack;
 
 use crate::desktop::Desktop;
-use crate::{shell, system, theme};
+use crate::{shell, system, theme, views};
 
 /// How many apps at most, the front ones first.
 pub const MOST: usize = 6;
@@ -88,9 +88,10 @@ fn view(desktop: Shared<Desktop>, slot: usize) -> Element {
             ..CornerRadii::all(0.0)
         });
         let [r, g, b] = buttons.color.map(u32::from);
-        stack(Axis::Horizontal, 0.0, parts.collect())
-            .background_shape(Color::hex(r << 16 | g << 8 | b), shape)
-            .theme(theme::theme())
+        let drawn = stack(Axis::Horizontal, 0.0, parts.collect())
+            .background_shape(Color::hex(r << 16 | g << 8 | b), shape);
+        let width: f32 = buttons.parts.iter().map(|p| p.1).sum();
+        views::cornered(drawn, Flex::new().min(width).max(width), buttons.height).theme(theme::theme())
     })
 }
 

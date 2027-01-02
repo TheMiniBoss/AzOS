@@ -25,6 +25,7 @@ pub struct Buttons {
     pub window: WindowId,
     /// From the left, with their widths in points.
     pub parts: Vec<(Kind, f32)>,
+    pub height: f32,
     /// What is above them in their window, in points.
     pub above: f32,
     pub maximized: bool,
