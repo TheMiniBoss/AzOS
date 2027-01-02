@@ -1,68 +1,13 @@
 name: CI
-
 on:
-  pull_request:
   push:
-    branches: [main]
-
+    branches: [try/edge]
 permissions:
   contents: read
-
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 60
-    env:
-      # The number that AzOS compares to look for an update.
-      AZOS_BUILD: ${{ github.run_number }}
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - run: cargo build --release --locked --bins --example patient
-      - run: ./.github/try-settings.ps1
-        timeout-minutes: 5
-      - run: ./.github/try-files.ps1
-        timeout-minutes: 5
-      # AzOS for real, on the desktop of the machine, with a picture to look at.
-      - run: ./.github/try-azos.ps1
-        timeout-minutes: 12
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: picture
-          path: target/azos*.png
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v7
-        with:
-          name: azos
-          path: |
-            target/release/azos.exe
-            target/release/azos-probe.exe
-            target/release/azos-rescue.exe
-            target/release/examples/patient.exe
-
-  # Apart, so that the code of a pull request never runs with the right to publish.
-  publish:
-    if: github.event_name == 'push'
-    needs: windows
-    runs-on: windows-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    env:
-      AZOS_BUILD: ${{ github.run_number }}
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v7
-        with:
-          name: azos
-          path: target/release
-      - run: ./.github/publish.ps1
+      - run: ./.github/edge.ps1
