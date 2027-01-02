@@ -513,6 +513,10 @@ pub fn drives() -> Vec<Drive> {
     }]
 }
 
+pub fn why(error: &std::io::Error) -> String {
+    error.to_string()
+}
+
 pub fn read_folder(path: &Path) -> Result<Vec<Entry>, String> {
     let entry = |entry: std::io::Result<std::fs::DirEntry>| {
         let entry = entry.ok()?;

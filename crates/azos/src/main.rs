@@ -7,6 +7,7 @@ mod calendar;
 mod desktop;
 mod files;
 mod hiding;
+mod notes;
 mod overview;
 mod photos;
 mod pictures;
@@ -80,7 +81,7 @@ fn main() {
     let live = screens().iter().any(system::is_live);
 
     let app = settings::declare(buttons::declare(app, &others), &others);
-    let app = photos::declare(tasks::declare(files::declare(app)))
+    let app = notes::declare(photos::declare(tasks::declare(files::declare(app))))
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -106,6 +107,7 @@ fn main() {
                     files::start(&started);
                     tasks::start(&started);
                     photos::start(&started);
+                    notes::start(&started);
                 })
             },
         )

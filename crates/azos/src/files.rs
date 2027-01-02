@@ -26,7 +26,7 @@ use veka::ui::views::{
 use crate::desktop::Desktop;
 use crate::settings::{note, quiet, symbol};
 use crate::views::fill;
-use crate::{photos, pictures, system, theme};
+use crate::{notes, photos, pictures, system, theme};
 
 /// The name of its window.
 pub const WINDOW: &str = "files";
@@ -318,6 +318,8 @@ fn open_entry(files: &Shared<Files>, entry: &Entry) {
         go(files, entry.path.clone());
     } else if is_picture(entry) {
         photos::open_on(&entry.path);
+    } else if notes::is_note(entry) {
+        notes::open_on(vec![entry.path.clone()]);
     } else {
         system::open_file(entry.path.clone());
     }
@@ -735,15 +737,17 @@ fn handled(files: &Shared<Files>, view: Element, entry: &Entry) -> Element {
     )
 }
 
+/// The files among what is dropped.
+pub fn dropped(items: &[veka::ui::views::DragItem]) -> Vec<PathBuf> {
+    items
+        .iter()
+        .filter_map(|i| i.as_text())
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// The files dropped on a view go in its folder: moved within a drive, copied from another one, or what the keys ask.
 fn takes_files(view: Element, folder: PathBuf) -> Element {
-    let dropped = |items: &[veka::ui::views::DragItem]| -> Vec<PathBuf> {
-        items
-            .iter()
-            .filter_map(|i| i.as_text())
-            .map(PathBuf::from)
-            .collect()
-    };
     let (to, within) = (folder.clone(), folder.clone());
     view.drop_destination(&[FILE_KIND], move |items, _| {
         let (paths, to) = (dropped(&items), to.clone());

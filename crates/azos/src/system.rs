@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{FILES, Icon, PHOTOS, SETTINGS, TASKS, with_ours};
+use azos_core::apps::{FILES, Icon, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
@@ -39,7 +39,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{files, hiding, photos, settings, tasks};
+use crate::{files, hiding, notes, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -618,11 +618,12 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 4] = [
+const OUR_APPS: [(&str, &str); 5] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
+    (notes::WINDOW, NOTES),
 ];
 
 /// The apps of AzOS are windows of one program: each has its own place in the Dock.
@@ -648,6 +649,9 @@ pub use azos_windows::settings::drives;
 pub fn read_folder(path: &Path) -> Result<Vec<Entry>, String> {
     azos_windows::files::read(path).map_err(|e| azos_windows::files::why(&e))
 }
+
+/// What Windows says of an error.
+pub use azos_windows::files::why;
 
 pub fn file_picture(path: &Path) -> Option<Icon> {
     apps::file_picture(&path.display().to_string(), ICON).ok()

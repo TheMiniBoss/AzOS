@@ -101,3 +101,13 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Why**: a "Turn" button in the Photos app, for a picture that was saved on its side.
 - **Example**: `Image(picture).resizable().frame(w, h).rotation_effect(90.0)`
 - **Urgency**: blocking for that button only, which AzOS does not have for now.
+
+### [ ] 16. Show what the app selects in a text
+- **What is missing**: when the app sets `.text_selection` of a `TextEditor`, the text does not scroll to it, unless the
+  field takes the focus at that moment. And what is selected is not drawn while another field has the focus. Seen in
+  0.127.10.
+- **Why**: looking for words in the Notes app. The keyboard stays in the search field, and each Enter must show the next
+  place in the text. With the focus given to the text instead, the second Enter writes a line over the words found.
+- **Example**: `TextEditor(text).text_selection(found)` scrolls to `found` when the app changes it, and draws it in gray
+  without the focus.
+- **Urgency**: blocking for Find and Replace in Notes, which AzOS does not have for now.
