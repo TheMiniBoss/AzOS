@@ -2,6 +2,7 @@
 
 pub mod apps;
 pub mod buttons;
+pub mod calculator;
 pub mod clock;
 pub mod dock;
 pub mod edge;

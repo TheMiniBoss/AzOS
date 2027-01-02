@@ -27,7 +27,7 @@ use crate::{hiding, place, settings, tasks};
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
     let names = [
-        "Calculator",
+        "Camera",
         "Calendar",
         "Discord",
         "File Explorer",

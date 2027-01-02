@@ -5,6 +5,7 @@ use crate::windows::Window;
 /// The Settings of Windows.
 const WINDOWS_SETTINGS: &str =
     "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+const WINDOWS_CALCULATOR: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
 const WINDOWS_PHOTOS: &str = "Microsoft.Windows.Photos_8wekyb3d8bbwe!App";
 /// The File Explorer of Windows.
 const EXPLORER: &str = "Microsoft.Windows.Explorer";
@@ -13,6 +14,7 @@ pub const SETTINGS: &str = "AzOS.Settings";
 pub const FILES: &str = "AzOS.Files";
 pub const TASKS: &str = "AzOS.Tasks";
 pub const NOTES: &str = "AzOS.Notes";
+pub const CALCULATOR: &str = "AzOS.Calculator";
 pub const PHOTOS: &str = "AzOS.Photos";
 
 /// An app of the Start menu: a desktop program or a Store app.
@@ -39,15 +41,16 @@ pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
 /// Adds the apps of AzOS, which are windows of `program`, and calls those of Windows that they replace by their full
 /// name.
 pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
-    const OURS: [(&str, &str); 5] = [
+    const OURS: [(&str, &str); 6] = [
         (SETTINGS, "Settings"),
         (FILES, "Files"),
         (TASKS, "Tasks"),
         (PHOTOS, "Photos"),
         (NOTES, "Notes"),
+        (CALCULATOR, "Calculator"),
     ];
     for app in &mut apps {
-        let replaced = [WINDOWS_SETTINGS, WINDOWS_PHOTOS].contains(&app.id.as_str());
+        let replaced = [WINDOWS_SETTINGS, WINDOWS_PHOTOS, WINDOWS_CALCULATOR].contains(&app.id.as_str());
         if replaced && !app.name.contains("Windows") {
             app.name = format!("Windows {}", app.name);
         }

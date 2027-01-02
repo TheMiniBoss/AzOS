@@ -100,6 +100,12 @@ it writes over what another program changed. Nothing has to be saved before leav
 after a power cut. Ctrl+N, O, S, Shift+S and W do what they do everywhere, Ctrl+Tab goes to the next tab, and Ctrl with +, -
 and 0 changes the size of the letters. Find and Replace wait for Veka.
 
+## Calculator
+
+**Calculator**, in the start panel, reads a calculation as it is written, such as `2(3+4)×10%`, with the keyboard or its keys,
+and shows the result as it goes. Fractions stay exact: 0.1 + 0.2 - 0.3 is 0. A point or a comma makes the decimals, `50+10%` is
+55, and a click on a calculation above takes its result.
+
 ## Buttons of the windows (beta)
 
 The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their

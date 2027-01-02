@@ -93,26 +93,36 @@ function Color-At($x, $y) {
     else { "$c" }
 }
 
+# Waits for a color: a busy machine, without a graphics card, can take seconds to draw a large picture.
+function Becomes($x, $y, $color) {
+    for ($i = 0; $i -lt 40; $i++) {
+        if ((Color-At $x $y) -eq $color) { return $true }
+        Start-Sleep -Milliseconds 250
+    }
+    Write-Host "still $(Color-At $x $y)"
+    $false
+}
+
 Save-Screen 'azos-photos-all.png'
-Check 'shown in the grid' ((Color-At 90 190) -eq 'red')
+Check 'shown in the grid' (Becomes 90 190 'red')
 Click 90 160
 Start-Sleep 2
 Save-Screen 'azos-photos.png'
-Check 'opened' ((Color-At 440 400) -eq 'red')
+Check 'opened' (Becomes 440 400 'red')
 # In the white corner, on its own size: the white takes more room, and the middle of the window stays red.
-Check 'whole' ((Color-At 300 250) -eq 'red')
+Check 'whole' (Becomes 300 250 'red')
 Click 150 120 2
 Save-Screen 'azos-photos-zoomed.png'
-Check 'zoomed' ((Color-At 300 250) -eq 'white')
+Check 'zoomed' (Becomes 300 250 'white')
 Type-Keys '{RIGHT}'
-Check 'next' ((Color-At 440 400) -eq 'green')
+Check 'next' (Becomes 440 400 'green')
 Type-Keys '{RIGHT}'
 Save-Screen 'azos-photos-small.png'
-Check 'the last, in another format' ((Color-At 440 330) -eq 'blue')
+Check 'the last, in another format' (Becomes 440 330 'blue')
 Type-Keys '{DELETE}'
 Start-Sleep 2
 Check 'recycled' (-not (Test-Path "$pictures/c blue.bmp"))
-Check 'the one before instead' ((Color-At 440 400) -eq 'green')
+Check 'the one before instead' (Becomes 440 400 'green')
 Type-Keys '{ESC}'
 Save-Screen 'azos-photos-left.png'
 

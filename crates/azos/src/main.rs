@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod buttons;
+mod calculator;
 mod calendar;
 mod desktop;
 mod files;
@@ -81,7 +82,8 @@ fn main() {
     let live = screens().iter().any(system::is_live);
 
     let app = settings::declare(buttons::declare(app, &others), &others);
-    let app = notes::declare(photos::declare(tasks::declare(files::declare(app))))
+    let app = notes::declare(photos::declare(tasks::declare(files::declare(app))));
+    let app = calculator::declare(app)
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -108,6 +110,7 @@ fn main() {
                     tasks::start(&started);
                     photos::start(&started);
                     notes::start(&started);
+                    calculator::start(&started);
                 })
             },
         )
