@@ -4,6 +4,7 @@
 
 mod buttons;
 mod desktop;
+mod overview;
 mod place;
 mod preview;
 mod settings;
@@ -61,6 +62,7 @@ fn main() {
     let desktop = Shared::new(Desktop::default());
     let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
     let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop.clone());
+    let all = desktop.clone();
     let others = desktop;
     let app = App::new();
     let width = screens()
@@ -103,6 +105,10 @@ fn main() {
         .window_with(
             shell(Panel::Quick.window(), "AzOS quick settings", theme::QUICK).visible(false),
             move || views::quick(quick.clone()),
+        )
+        .window_with(
+            shell(overview::WINDOW, "AzOS windows", theme::QUICK).visible(false),
+            move || overview::view(all.clone()),
         )
         .window_with(
             shell(preview::WINDOW, "AzOS previews", theme::PREVIEW)

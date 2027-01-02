@@ -215,8 +215,18 @@ pub fn is_live(area: Area) -> bool {
 
 /// The part `area` of the screen as it is now, at half its size.
 pub fn screen(area: Area) -> Result<Icon> {
+    smaller(area, 2)
+}
+
+/// Only the colors of this part of the screen: nothing in it can be read.
+pub fn colors(area: Area) -> Result<Icon> {
+    smaller(area, 48)
+}
+
+fn smaller(area: Area, times: i32) -> Result<Icon> {
     let (w, h) = (area.right - area.left, area.bottom - area.top);
-    let small = Canvas::new(w / 2, h / 2)?;
+    let (across, down) = ((w / times).max(1), (h / times).max(1));
+    let small = Canvas::new(across, down)?;
     // SAFETY: the canvas lives until the end, and the screen is given back.
     let copied = unsafe {
         let from = GetDC(None);
@@ -225,8 +235,8 @@ pub fn screen(area: Area) -> Result<Icon> {
             small.dc,
             0,
             0,
-            w / 2,
-            h / 2,
+            across,
+            down,
             Some(from),
             area.left,
             area.top,

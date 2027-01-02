@@ -197,6 +197,32 @@ Save-Screen 'azos-bar-zoomed.png'
 Click 20 ($before.Top + 47)
 Start-Sleep 2
 $shut = -not [AzOS.Keys]::IsWindowVisible($notepad)
+# All the windows at once, by the keyboard: an arrow shows where it starts, Enter goes there.
+function Press-Keys($keys) { foreach ($up in 0, 2) { foreach ($key in $keys) { [AzOS.Keys]::keybd_event($key, 0, $up, [UIntPtr]::Zero) } } }
+$edge = [AzOS.Keys]::GetForegroundWindow()
+Press-Keys 0x11, 0x12, 0x57
+Start-Sleep 3
+Press-Keys 0x27
+Start-Sleep 2
+Save-Screen 'azos-overview.png'
+Press-Keys 0x0D
+Start-Sleep 2
+$chosen = [AzOS.Keys]::GetForegroundWindow()
+[uint32]$of = 0
+[AzOS.Keys]::GetWindowThreadProcessId($chosen, [ref]$of) | Out-Null
+$went = $chosen -ne $edge -and $of -ne (Get-Process azos).Id
+Save-Screen 'azos-chosen.png'
+# By the bar, then a click between the windows closes it.
+Click ($size.Width - 183) 14
+Start-Sleep 3
+[AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::GetForegroundWindow(), [ref]$of) | Out-Null
+$opened_again = $of -eq (Get-Process azos).Id
+Save-Screen 'azos-overview-bar.png'
+Click 6 300
+Start-Sleep 2
+[AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::GetForegroundWindow(), [ref]$of) | Out-Null
+$out = $of -ne (Get-Process azos).Id
+Write-Host "All windows: one chosen: $went, opened by the bar: $opened_again, closed by a click: $out"
 Write-Host "Title bar: from $from to $to, in front: $front, maximized: $wide, closed: $shut"
 Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"
 Get-Process $opened -ErrorAction SilentlyContinue | Where-Object Id -notin $there | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -273,6 +299,7 @@ if (-not $closed) { throw 'The cross of the preview did not close Notepad' }
 if (-not ($covered.notepad -and $covered.chrome)) { throw 'The buttons of AzOS were not on the windows' }
 if (-not ($zoomed -and $left)) { throw 'The buttons of AzOS did nothing' }
 if ($from -eq $to -or -not ($front -and $wide -and $shut)) { throw 'The title bar of AzOS did not do what the one of the app does' }
+if (-not ($went -and $opened_again -and $out)) { throw 'The view of all the windows did not work' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }

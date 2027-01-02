@@ -189,6 +189,19 @@ pub fn fullscreen() -> Option<Area> {
     }
 }
 
+/// The size of a window, in pixels; `None` when it is minimized or closed.
+pub fn size(window: WindowId) -> Option<(i32, i32)> {
+    let mut place = RECT::default();
+    // SAFETY: accept any window; `place` is a local.
+    unsafe {
+        if IsIconic(hwnd(window)).as_bool() {
+            return None;
+        }
+        GetWindowRect(hwnd(window), &mut place).ok()?;
+    }
+    Some((place.right - place.left, place.bottom - place.top))
+}
+
 /// The screen the pointer is on.
 pub fn pointed() -> Option<Area> {
     let mut at = POINT::default();
