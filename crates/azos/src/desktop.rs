@@ -3,16 +3,16 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
-use azos_core::apps::{App, Icon};
+use azos_core::apps::{self, App, Icon};
 use azos_core::buttons::Buttons;
 use azos_core::clock::Clock;
-use azos_core::dock::{self, Item};
+use azos_core::dock::{self, Click, Item};
 use azos_core::status::Status;
 use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{buttons, place, preview, system, theme};
+use crate::{buttons, place, preview, settings, system, theme};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -40,6 +40,7 @@ pub struct Desktop {
     /// What was on screen when the panel opened.
     pub screen: Option<Behind>,
     pub preview: Option<preview::Shown>,
+    pub settings: settings::Kept,
     /// A new version of AzOS waits for a restart.
     pub update: bool,
 }
@@ -168,6 +169,14 @@ pub fn use_win_key(desktop: &Shared<Desktop>, on: bool) {
     system::use_win_key(on);
 }
 
+/// Does what a click on an app asks.
+pub fn click(desktop: &Shared<Desktop>, click: Click) {
+    match click {
+        Click::Launch(app) if app == apps::SETTINGS => settings::open(desktop),
+        click => system::click(click),
+    }
+}
+
 /// Opens a panel on a screen, or closes the one that is open: there is one at a time.
 pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
     let before = desktop.with(|d| d.open);
@@ -196,7 +205,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
             set_window_frame_on(panel.window(), &place.screen, frame);
         }
         show_window(panel.window());
-        system::close_outside();
+        system::close_outside(before.map(|(before, _)| before).filter(|before| *before != panel));
     }
 }
 

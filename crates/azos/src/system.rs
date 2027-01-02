@@ -4,13 +4,16 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::os::windows::process::CommandExt;
 use std::process::Command;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use azos_core::apps::with_ours;
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
+use azos_core::settings::Change;
 use azos_core::update;
 use azos_core::windows::{WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
@@ -29,7 +32,7 @@ use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key, show, toggle,
 };
 use crate::place::{self, Place};
-use crate::preview;
+use crate::{preview, settings};
 
 const ICON: u32 = 128;
 
@@ -175,6 +178,10 @@ fn shortcut() -> Option<Shortcuts> {
 fn read_apps(desktop: &veka::ui::SharedRemote<Desktop>, wanted: &mpsc::Receiver<String>) {
     let installed = apps::installed().unwrap_or_default();
     let ids: Vec<String> = installed.iter().map(|a| a.id.clone()).collect();
+    let program = std::env::current_exe()
+        .ok()
+        .map(|path| path.display().to_string());
+    let installed = with_ours(installed, program);
     desktop.update(move |d| d.apps = installed);
     let mut known = HashSet::new();
     let mut program = |path: String| {
@@ -331,15 +338,25 @@ pub fn zoom(window: WindowId) {
     let _ = told("the window", windows::zoom(window));
 }
 
-/// A click in another app closes the panel.
-pub fn close_outside() {
+/// A click in another app, or in the Settings, closes the panel that opens now. The one it replaces may
+/// still be on screen: Veka hides and shows the windows a bit later.
+pub fn close_outside(replaced: Option<Panel>) {
+    let handle = |name| match veka::window_handle(name) {
+        Some(RawWindowHandle::Win32(handle)) => Some(WindowId(handle.hwnd.get())),
+        _ => None,
+    };
+    let others: Vec<_> = [Some(settings::WINDOW), replaced.map(Panel::window)]
+        .into_iter()
+        .flatten()
+        .filter_map(handle)
+        .collect();
     static OPENED: AtomicU32 = AtomicU32::new(0);
     let this = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     thread::spawn(move || {
         let (mut ours, mut waits) = (false, 0);
         loop {
             thread::sleep(Duration::from_millis(150));
-            let now = windows::ours_in_front();
+            let now = windows::ours_in_front(&others);
             if ours && !now {
                 break;
             }
@@ -350,7 +367,12 @@ pub fn close_outside() {
                 return;
             }
         }
-        on_main(|desktop| show(desktop, None));
+        on_main(move |desktop| {
+            // Between two panels, another app has the keyboard for a moment.
+            if OPENED.load(Ordering::Relaxed) == this {
+                show(desktop, None);
+            }
+        });
     });
 }
 
@@ -429,6 +451,69 @@ pub fn uncover() {
             }
         }
     });
+}
+
+/// The changes that Windows has not made yet: what was read before them is old.
+static PENDING: AtomicU32 = AtomicU32::new(0);
+
+/// The thread that reads and changes the settings of Windows, in order. `None` only reads them.
+fn settings() -> &'static mpsc::Sender<Option<Change>> {
+    static SETTINGS: OnceLock<mpsc::Sender<Option<Change>>> = OnceLock::new();
+    SETTINGS.get_or_init(|| {
+        let (ask, asked) = mpsc::channel();
+        thread::spawn(move || follow_settings(&asked));
+        ask
+    })
+}
+
+/// Reads the settings of Windows, then follows them for as long as their window is open.
+pub fn read_settings() {
+    let _ = settings().send(None);
+}
+
+pub fn change(change: Change) {
+    PENDING.fetch_add(1, Ordering::Relaxed);
+    let _ = settings().send(Some(change));
+}
+
+fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
+    static OPEN: AtomicBool = AtomicBool::new(true);
+    let mut next = asked.recv().ok();
+    while let Some(change) = next {
+        if let Some(change) = change {
+            if let Err(e) = azos_windows::settings::apply(&change) {
+                let why = e.message();
+                on_main(move |desktop| settings::refuse(desktop, &change, why));
+            }
+            PENDING.fetch_sub(1, Ordering::Relaxed);
+        }
+        // A slider asks many at once.
+        next = asked.try_recv().ok();
+        if next.is_some() {
+            continue;
+        }
+        let now = azos_windows::settings::read();
+        on_main(move |desktop| {
+            OPEN.store(veka::window_handle(settings::WINDOW).is_some(), Ordering::Relaxed);
+            if PENDING.load(Ordering::Relaxed) == 0 {
+                settings::show(desktop, now);
+            }
+        });
+        // Another app may change them too.
+        next = loop {
+            match asked.recv_timeout(Duration::from_secs(3)) {
+                Ok(asked) => break Some(asked),
+                Err(mpsc::RecvTimeoutError::Timeout) if OPEN.load(Ordering::Relaxed) => break Some(None),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break None,
+            }
+        };
+    }
+}
+
+/// Opens a page of the Settings of Windows.
+pub fn open_page(page: &'static str) {
+    thread::spawn(move || told("the Settings of Windows", azos_windows::settings::open_page(page)));
 }
 
 /// Whether AzOS quits for its update.

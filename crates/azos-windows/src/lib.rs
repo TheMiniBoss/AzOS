@@ -11,6 +11,7 @@ pub mod desktop;
 pub mod edge;
 pub mod preview;
 pub mod rescue;
+pub mod settings;
 pub mod shortcuts;
 pub mod status;
 pub mod system;
