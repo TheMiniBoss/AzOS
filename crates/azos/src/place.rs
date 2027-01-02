@@ -11,7 +11,7 @@ use veka::prelude::*;
 use veka::ui::window::{capture_behind_window, dismiss_window_id};
 
 use crate::desktop::{Desktop, on_main, show};
-use crate::{preview, system, theme};
+use crate::{hiding, preview, system, theme};
 
 /// Each window is declared at launch: the screens after these stay as they are.
 pub const MOST: usize = 8;
@@ -21,6 +21,8 @@ pub struct Place {
     pub screen: Screen,
     /// What the bar and the Dock leave.
     pub free: Rect,
+    /// The window of the Dock, with the room of its menus.
+    pub dock: Rect,
 }
 
 /// For every thread.
@@ -98,12 +100,18 @@ pub fn update(screens: &[Screen]) {
             frame.max_y()
         });
         let name = dock(rank);
-        let strip = system::reserve(screen, &name, Edge::Bottom, look.dock);
+        let strip = if hiding::on() {
+            system::along(screen, &name, look.dock)
+        } else {
+            system::reserve(screen, &name, Edge::Bottom, look.dock)
+        };
         let (y, height) = (strip.y() - look.above, strip.height() + look.above);
-        set_window_frame_on(name, screen, Rect::new(strip.x(), y, strip.width(), height));
+        let frame = Rect::new(strip.x(), y, strip.width(), height);
+        set_window_frame_on(name, screen, frame);
         Place {
             screen: screen.clone(),
             free: Rect::new(whole.x(), top, whole.width(), strip.y() - top),
+            dock: frame,
         }
     });
     let now: Vec<_> = now.collect();

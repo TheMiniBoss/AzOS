@@ -18,7 +18,7 @@ use veka::ui::views::stack;
 
 use crate::desktop::{Desktop, on_main, show_taskbar, use_win_key};
 use crate::views::{fill, network, speaker, version};
-use crate::{buttons, place, system, theme};
+use crate::{buttons, hiding, place, system, theme};
 
 /// The name of its window.
 pub const WINDOW: &str = "settings";
@@ -84,7 +84,7 @@ impl Page {
                 "Desktop",
                 "dock.rectangle",
                 0x2F7BFF,
-                "style waves glass strip windows key taskbar buttons",
+                "style waves glass strip windows key taskbar buttons hide dock",
             ),
             Page::Appearance => (
                 "Appearance",
@@ -480,10 +480,14 @@ fn content(
 }
 
 fn on_desktop(desktop: &Shared<Desktop>) -> Element {
-    let (taskbar, win_key, covers) = desktop.with(|d| (d.taskbar, d.win_key, d.covers));
+    let (taskbar, win_key, covers, hides) = desktop.with(|d| (d.taskbar, d.win_key, d.covers, d.hiding.on));
     let style = Bind::new(theme::style, place::use_style);
-    let (keys, apps) = (desktop.clone(), desktop.clone());
+    let (keys, apps, dock) = (desktop.clone(), desktop.clone(), desktop.clone());
     let mut rows = vec![
+        Toggle(
+            "Hide the Dock",
+            Bind::new(move || hides, move |on| hiding::ask(&dock, on)),
+        ),
         Toggle(
             "Windows key opens AzOS",
             Bind::new(move || win_key, move |on| use_win_key(&keys, on)),
