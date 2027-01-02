@@ -20,7 +20,7 @@ use crate::desktop::{Desktop, image};
 use crate::files::round;
 use crate::settings::{note, quiet, symbol};
 use crate::views::fill;
-use crate::{files, pictures, system, theme};
+use crate::{files, paint, pictures, system, theme};
 
 /// The name of its window.
 pub const WINDOW: &str = "photos";
@@ -433,9 +433,11 @@ fn menu(photos: &Shared<Photos>) -> Vec<Element> {
     let Some(path) = photos.with(|p| p.open.clone()) else {
         return Vec::new();
     };
-    let (with, shown, copied, bin) = (path.clone(), path.clone(), path, photos.clone());
+    let (with, shown, drawn) = (path.clone(), path.clone(), path.clone());
+    let (copied, bin) = (path, photos.clone());
     vec![
         Button("Open with…", move || system::open_file_with(with.clone())),
+        Button("Draw on it", move || paint::open_on(&drawn)),
         Button("Show in Files", move || files::reveal(shown.clone())),
         Button("Copy", move || {
             system::copy_files(std::slice::from_ref(&copied), false, WINDOW);

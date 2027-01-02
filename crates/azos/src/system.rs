@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
+use azos_core::apps::{
+    CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PAINT, PHOTOS, SETTINGS, TASKS, with_ours,
+};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
@@ -40,7 +42,9 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{alarms, calculator, capture, files, hiding, music, notes, notices, photos, settings, tasks};
+use crate::{
+    alarms, calculator, capture, files, hiding, music, notes, notices, paint, photos, settings, tasks,
+};
 
 const ICON: u32 = 128;
 
@@ -628,12 +632,13 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 8] = [
+const OUR_APPS: [(&str, &str); 9] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
     (music::WINDOW, MUSIC),
+    (paint::WINDOW, PAINT),
     (notes::WINDOW, NOTES),
     (calculator::WINDOW, CALCULATOR),
     (alarms::WINDOW, CLOCK),
@@ -757,6 +762,25 @@ pub fn keep_still(picture: &Icon, owner: Option<isize>) -> Result<PathBuf, Strin
 }
 
 pub use azos_windows::clock::{now as clock, ring};
+
+// The drawings
+
+/// What the PNG of a picture holds.
+pub fn png(picture: &Icon) -> Result<Vec<u8>, String> {
+    static NUMBER: AtomicU32 = AtomicU32::new(0);
+    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("azos-{}-{number}.png", std::process::id()));
+    let saved = azos_windows::capture::save(picture, &path).map_err(|e| e.message());
+    let png = saved.and_then(|()| std::fs::read(&path).map_err(|e| why(&e)));
+    let _ = std::fs::remove_file(&path);
+    png
+}
+
+/// Puts a picture on the clipboard.
+pub fn copy_picture(picture: &Icon, owner: Option<isize>) -> Result<(), String> {
+    let owner = owner.ok_or("its window has closed")?;
+    azos_windows::capture::copy(picture, &png(picture)?, owner).map_err(|e| e.message())
+}
 
 // The music
 

@@ -37,8 +37,7 @@ pub fn start(desktop: &Shared<Desktop>) {
         "Firefox",
         "Mail",
         "Notepad",
-        "Paint",
-        "Paint",
+        "Sketch",
         "Spotify",
         "Steam",
         "Terminal",
@@ -752,4 +751,51 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<ToPlaye
         }
     });
     ask
+}
+
+/// A PNG whose pixels are not packed.
+pub fn png(picture: &Icon) -> Result<Vec<u8>, String> {
+    let sum = |bytes: &[u8]| {
+        !bytes.iter().fold(!0u32, |crc, b| {
+            (0..8).fold(crc ^ u32::from(*b), |c, _| {
+                (c >> 1) ^ if c & 1 == 1 { 0xEDB8_8320 } else { 0 }
+            })
+        })
+    };
+    let mut rows = Vec::new();
+    for row in picture.rgba.chunks(picture.width as usize * 4) {
+        rows.push(0);
+        rows.extend(row);
+    }
+    let mut packed = vec![0x78, 1];
+    let parts = rows.chunks(0xFFFF).count();
+    for (i, part) in rows.chunks(0xFFFF).enumerate() {
+        let size = part.len() as u16;
+        packed.push(u8::from(i + 1 == parts));
+        packed.extend(size.to_le_bytes());
+        packed.extend((!size).to_le_bytes());
+        packed.extend(part);
+    }
+    let (a, b) = rows.iter().fold((1u32, 0u32), |(a, b), v| {
+        let a = (a + u32::from(*v)) % 65521;
+        (a, (b + a) % 65521)
+    });
+    packed.extend((b << 16 | a).to_be_bytes());
+    let mut head = Vec::new();
+    head.extend(picture.width.to_be_bytes());
+    head.extend(picture.height.to_be_bytes());
+    head.extend([8, 6, 0, 0, 0]);
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (name, data) in [(b"IHDR", head), (b"IDAT", packed), (b"IEND", Vec::new())] {
+        let named = [name.as_slice(), &data].concat();
+        png.extend((data.len() as u32).to_be_bytes());
+        png.extend(&named);
+        png.extend(sum(&named).to_be_bytes());
+    }
+    Ok(png)
+}
+
+pub fn copy_picture(picture: &Icon, _: Option<isize>) -> Result<(), String> {
+    println!("copy: {} x {}", picture.width, picture.height);
+    Ok(())
 }
