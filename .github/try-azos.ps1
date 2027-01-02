@@ -322,10 +322,37 @@ $next = [int]$env:AZOS_BUILD + 1
 ./.github/release.ps1 $next "$releases/latest/download" "$releases/download/build-$next"
 $env:AZOS_RELEASES = "file:///$($releases -replace '\\', '/')"
 $log = 'target/azos-update-log.txt'
+$saved = "$env:APPDATA\AzOS\settings.json"
+$options = Get-Content $saved -Raw | ConvertFrom-Json
+$options.app | Add-Member dock_hides $true -Force
+$options | ConvertTo-Json -Depth 9 | Set-Content $saved
 $rescue = Start-Process "$folder/azos-rescue.exe" -ArgumentList "$folder\azos.exe" -PassThru -NoNewWindow -RedirectStandardError $log
 for ($i = 0; $i -lt 40 -and -not (Test-Path "$folder/update/new/build"); $i++) { Start-Sleep 1 }
 Start-Sleep 5
 $old = (Get-Process azos).Id
+
+# The Dock hides: a maximized window goes down to the edge, where the pointer calls the Dock over it.
+function Get-Free { [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Bottom }
+function Test-Dock {
+    $at = [int]($size.Width / 2) + ([long]($size.Height - 44) -shl 32)
+    [uint32]$of = 0
+    [AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::WindowFromPoint($at), [ref]$of) | Out-Null
+    $of -eq (Get-Process azos).Id
+}
+[AzOS.Keys]::SetCursorPos(300, 300) | Out-Null
+Start-Process notepad -WindowStyle Maximized
+Start-Sleep 5
+$bottom = Get-Free
+$away = -not (Test-Dock)
+Save-Screen 'azos-hidden.png'
+[AzOS.Keys]::SetCursorPos($size.Width / 2, $size.Height - 1) | Out-Null
+Start-Sleep 2
+$came = Test-Dock
+Save-Screen 'azos-called.png'
+[AzOS.Keys]::SetCursorPos(300, 300) | Out-Null
+Start-Sleep 2
+$gone = -not (Test-Dock)
+Save-Screen 'azos-left.png'
 # The new version must not find itself.
 Remove-Item -Recurse $releases
 Open-It 'Quick settings' ($size.Width - 152) 14
@@ -339,6 +366,9 @@ $new = Get-Process azos -ErrorAction SilentlyContinue
 $updated = $new -and $new.Id -ne $old -and (Test-Path "$folder/update/before-$next/azos.exe") -and -not $rescue.HasExited
 Stop-Process $rescue
 Get-Process azos -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Sleep 3
+$given = Get-Free
+Write-Host "Dock: away: $away, called: $came, gone: $gone, free down to $bottom of $($size.Height), then $given, $($before.Bottom) at first"
 
 if ($failed) { throw 'AzOS did not stay open without an error' }
 if (-not $closed) { throw 'The cross of the preview did not close Notepad' }
@@ -346,6 +376,9 @@ if (-not ($covered.notepad -and $covered.chrome)) { throw 'The buttons of AzOS w
 if (-not ($zoomed -and $left)) { throw 'The buttons of AzOS did nothing' }
 if ($from -eq $to -or -not ($front -and $loose -and $wide -and $shut)) { throw 'The title bar of AzOS did not do what the one of the app does' }
 if (-not ($went -and $opened_again -and $out)) { throw 'The view of all the windows did not work' }
+if (-not ($away -and $came -and $gone)) { throw 'The Dock did not hide and come back' }
+if ($bottom -ne $size.Height - 1) { throw 'The Dock that hides kept its place' }
+if ($given -ne $before.Bottom) { throw 'Windows did not get the edge of the screen back' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }

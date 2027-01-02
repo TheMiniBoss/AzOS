@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use std::path::{Path, PathBuf};
 
@@ -16,13 +16,14 @@ use azos_core::apps::{FILES, Icon, SETTINGS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
+use azos_core::hiding::{Band, Hiding};
 use azos_core::media::Order;
 use azos_core::settings::Change;
 use azos_core::update;
 use azos_core::windows::{Snapshot, WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
 use azos_windows::buttons::Overlay;
-use azos_windows::edge::Reserved;
+use azos_windows::edge::{self, Reserved};
 use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
@@ -37,7 +38,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{files, settings};
+use crate::{files, hiding, settings};
 
 const ICON: u32 = 128;
 
@@ -140,6 +141,8 @@ pub fn start(desktop: &Shared<Desktop>) {
                 time = Some(now);
                 remote.update(move |d| d.clock = now);
             }
+            // Windows counts its place again now and then.
+            place::all().iter().for_each(|place| free_edge(&place.screen));
             // A video or a game takes the whole screen: the bar and the Dock leave it.
             let now = windows::fullscreen();
             if covered != now {
@@ -482,6 +485,58 @@ pub fn reserve(screen: &Screen, name: &str, edge: Edge, height: f32) -> Rect {
         points(area.right - area.left),
         points(area.bottom - area.top),
     )
+}
+
+/// The place of a Dock that hides, in points. Only a line is kept for it: Windows counts again what it leaves to the
+/// others when the line goes, so once AzOS is closed.
+pub fn along(screen: &Screen, name: &str, height: f32) -> Rect {
+    let line = reserve(screen, name, Edge::Bottom, 1.0 / screen.scale);
+    free_edge(screen);
+    Rect::new(line.x(), line.max_y() - height, line.width(), height)
+}
+
+/// The maximized windows go down to the edge that the Dock leaves, and the hidden taskbar with it.
+fn free_edge(screen: &Screen) {
+    if hiding::on() && REPLACES.load(Ordering::Relaxed) {
+        let _ = told("the edge of the screen", edge::free_bottom(whole(screen)));
+    }
+}
+
+/// Follows the pointer as long as the Dock hides.
+pub fn watch_edge() {
+    static WATCHES: AtomicBool = AtomicBool::new(false);
+    if WATCHES.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    thread::spawn(|| {
+        let (mut hiding, start) = (Hiding::default(), Instant::now());
+        while hiding::on() {
+            thread::sleep(Duration::from_millis(50));
+            let Some((at, pressed)) = windows::mouse() else {
+                continue;
+            };
+            let bands: Vec<_> = place::all().iter().map(band).collect();
+            if let Some(near) = hiding.point(at, pressed, &bands, start.elapsed()) {
+                on_main(move |desktop| hiding::near(desktop, near));
+            }
+        }
+        WATCHES.store(false, Ordering::Relaxed);
+        on_main(|desktop| hiding::near(desktop, None));
+    });
+}
+
+fn band(place: &Place) -> Band {
+    let (screen, whole) = (&place.screen, whole(&place.screen));
+    let bottom = pixels(place.dock.max_y(), screen);
+    Band {
+        place: Area {
+            top: pixels(place.dock.y(), screen),
+            bottom,
+            ..whole
+        },
+        // Nothing stops the pointer over the taskbar.
+        calls: if bottom == whole.bottom { 1 } else { 8 },
+    }
 }
 
 /// Gives the edge of a window back, before it closes.

@@ -6,6 +6,7 @@ mod buttons;
 mod calendar;
 mod desktop;
 mod files;
+mod hiding;
 mod overview;
 mod place;
 mod preview;
@@ -66,6 +67,7 @@ fn main() {
     let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop.clone());
     let (all, month) = (desktop.clone(), desktop.clone());
     let others = desktop;
+    hiding::start(&others);
     let app = App::new();
     let width = screens()
         .iter()

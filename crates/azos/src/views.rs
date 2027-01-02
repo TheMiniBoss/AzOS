@@ -212,11 +212,12 @@ pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
             (
                 items.collect::<Vec<_>>(),
                 d.open,
-                d.under(rank),
+                d.under_dock(rank),
                 d.status,
                 d.clock,
             )
         });
+        let out = desktop.with(|d| d.dock_out(rank));
         // They shrink rather than leave the screen.
         let width = screens().get(rank).map_or(1280.0, |s| s.frame.width());
         let side = ((width - look.sides) / (items.len() + 1) as f32 - look.tile.width).clamp(16.0, look.icon);
@@ -281,7 +282,10 @@ pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
             VStack![spacing: 0; Spacer(), strip.frame_flex(fill(), Flex::new().min(look.dock).max(look.dock))]
                 .frame_flex(fill(), fill())
         };
-        root(laid, behind)
+        let away = if out { 0.0 } else { look.dock + look.above };
+        let laid = laid.offset(0.0, away).animation(Animation::snappy(), out);
+        // Out of its window, it lets the clicks through.
+        root(laid.clipped(), behind)
     })
 }
 

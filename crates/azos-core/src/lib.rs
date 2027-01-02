@@ -6,6 +6,7 @@ pub mod clock;
 pub mod dock;
 pub mod edge;
 pub mod files;
+pub mod hiding;
 pub mod media;
 pub mod overview;
 pub mod rescue;
