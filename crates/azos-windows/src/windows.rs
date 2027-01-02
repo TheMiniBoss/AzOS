@@ -3,6 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use azos_core::edge::Area;
 use azos_core::windows::{Snapshot, Window, WindowChange, WindowId, WindowList, WindowTraits};
@@ -16,16 +17,20 @@ use windows::Win32::System::Threading::{
     QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent, WINEVENTPROC};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, GetDoubleClickTime, ReleaseCapture, VK_LBUTTON, VK_RBUTTON,
+};
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
-    GetCursorPos, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, IsZoomed,
-    KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SC_MAXIMIZE, SC_RESTORE,
+    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
+    GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowRect,
+    GetWindowThreadProcessId, HTCAPTION, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible,
+    IsZoomed, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SC_MAXIMIZE, SC_RESTORE,
     SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE,
-    WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WM_NCLBUTTONDOWN, WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_MAXIMIZEBOX,
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
 
@@ -123,7 +128,7 @@ fn describe(hwnd: HWND) -> Option<Window> {
     })
 }
 
-fn title(hwnd: HWND) -> String {
+pub(crate) fn title(hwnd: HWND) -> String {
     // Far more than a dock can show.
     let mut text = [0u16; 512];
     // Not `GetWindowTextW`: for a window of AzOS itself, that one waits for the thread of the window, which
@@ -258,6 +263,66 @@ pub fn zoom(window: WindowId) -> Result<()> {
         };
         PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(command as usize), LPARAM(0))
     }
+}
+
+/// A press on what AzOS draws in the place of the title bar of a window: the window takes it as one on its own bar,
+/// to move, to come in front, or to be maximized by a double click. From the thread that had the press.
+pub fn grab(window: WindowId) -> Result<()> {
+    thread_local!(static LAST: Cell<Option<(Instant, WindowId, POINT)>> = const { Cell::new(None) });
+    let hwnd = existing(window)?;
+    let (now, at) = (Instant::now(), pointer()?);
+    // SAFETY: accept any window, and the message carries no pointer.
+    unsafe {
+        // Too late: the window would stick to the pointer.
+        if [VK_LBUTTON, VK_RBUTTON]
+            .iter()
+            .all(|key| GetAsyncKeyState(key.0.into()) >= 0)
+        {
+            return Ok(());
+        }
+        let _ = ReleaseCapture();
+        let _ = SetForegroundWindow(hwnd);
+        let wait = Duration::from_millis(u64::from(GetDoubleClickTime()));
+        let twice = LAST.take().is_some_and(|(before, of, place)| {
+            let near = (at.x - place.x).abs() < 5 && (at.y - place.y).abs() < 5;
+            of == window && near && now - before < wait
+        });
+        if twice {
+            let can = GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_MAXIMIZEBOX.0 != 0;
+            return if can { zoom(window) } else { Ok(()) };
+        }
+        LAST.set(Some((now, window, at)));
+        PostMessageW(
+            Some(hwnd),
+            WM_NCLBUTTONDOWN,
+            WPARAM(HTCAPTION as usize),
+            place(at),
+        )
+    }
+}
+
+/// Opens the menu of a window under the pointer, as a right click on its title bar.
+pub fn menu(window: WindowId) -> Result<()> {
+    /// The taskbar sends it for the same menu. Windows does not document it.
+    const WM_POPUPSYSTEMMENU: u32 = 0x313;
+    let hwnd = existing(window)?;
+    let at = pointer()?;
+    // SAFETY: accept any window, and the message carries no pointer.
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+        PostMessageW(Some(hwnd), WM_POPUPSYSTEMMENU, WPARAM(0), place(at))
+    }
+}
+
+fn pointer() -> Result<POINT> {
+    let mut at = POINT::default();
+    // SAFETY: fills a local.
+    unsafe { GetCursorPos(&mut at) }.map(|()| at)
+}
+
+/// A place of the screen, as the messages carry it.
+pub(crate) fn place(at: POINT) -> LPARAM {
+    LPARAM(((at.y as u32 & 0xffff) << 16 | (at.x as u32 & 0xffff)) as isize)
 }
 
 /// Asks a window to close, as its close button: the app may ask to save first, or refuse.
@@ -411,8 +476,6 @@ fn refresh() {
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc::{Receiver, channel};
-    use std::time::{Duration, Instant};
-
     use windows::Win32::Foundation::LRESULT;
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassW, SetWindowTextW, TranslateMessage,

@@ -294,7 +294,8 @@ pub fn is_live(screen: &Screen) -> bool {
 }
 
 /// Keeps the windows of these names over the buttons of the other apps, once they are all open.
-pub fn cover_buttons(names: &[String]) {
+/// `left`: with them on the left where Windows draws the title bar.
+pub fn cover_buttons(names: &[String], left: bool) {
     let handle = |name: &String| match veka::window_handle(name.as_str()) {
         Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
         _ => None,
@@ -304,7 +305,7 @@ pub fn cover_buttons(names: &[String]) {
     };
     RUNNING.with_borrow_mut(|r| {
         if r.buttons.is_none() {
-            let overlay = Overlay::new(slots, |slot, buttons| {
+            let overlay = Overlay::new(slots, left, |slot, buttons| {
                 on_main(move |desktop| {
                     desktop.update(|d| {
                         if d.covers {
@@ -325,6 +326,18 @@ pub fn uncover_buttons() {
 
 pub fn minimize(window: WindowId) {
     let _ = told("the window", windows::minimize(window));
+}
+
+/// A press on a title bar that AzOS draws: its window moves with the pointer.
+pub fn grab(window: WindowId) {
+    // After Veka is done with the press, which it holds.
+    run_on_main_thread(move || {
+        let _ = told("the window", windows::grab(window));
+    });
+}
+
+pub fn menu(window: WindowId) {
+    let _ = told("the window", windows::menu(window));
 }
 
 pub fn zoom(window: WindowId) {

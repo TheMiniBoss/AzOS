@@ -527,7 +527,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
                 d.screen.clone(),
                 d.taskbar,
                 d.win_key,
-                d.covers,
+                (d.covers, d.left),
             )
         });
         let first = apps.first().map(|(app, _)| app.clone());
@@ -613,7 +613,7 @@ fn grid(
 }
 
 /// Who is there, and the ways out.
-fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, covers: bool) -> Element {
+fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, covers: (bool, bool)) -> Element {
     let mut power = vec![
         Button("Lock", || system::power(Power::Lock)),
         Button("Restart", || system::power(Power::Restart)),
@@ -623,9 +623,14 @@ fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, cover
     let keys = desktop.clone();
     let win = Bind::new(move || win_key, move |on| use_win_key(&keys, on));
     power.push(Toggle("Windows key opens AzOS", win));
-    let apps = desktop.clone();
-    let covers = Bind::new(move || covers, move |on| buttons::ask(&apps, on));
+    let (apps, (on, left)) = (desktop.clone(), covers);
+    let covers = Bind::new(move || on, move |on| buttons::ask(&apps, on));
     power.push(Toggle("AzOS buttons on windows (beta)", covers));
+    if on {
+        let apps = desktop.clone();
+        let left = Bind::new(move || left, move |on| buttons::ask_left(&apps, on));
+        power.push(Toggle("On the left, title centered", left));
+    }
     if let Some(shown) = taskbar {
         let desktop = desktop.clone();
         let taskbar = Bind::new(

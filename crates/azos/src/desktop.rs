@@ -32,6 +32,8 @@ pub struct Desktop {
     pub win_key: bool,
     /// Whether AzOS covers the buttons of the other apps with its own, and what each of them shows.
     pub covers: bool,
+    /// Whether they go on the left, with the title in the middle.
+    pub left: bool,
     pub buttons: [Option<Buttons>; buttons::MOST],
     /// What is behind the bar and the Dock, by the identity of the screen.
     pub wallpapers: HashMap<String, Behind>,

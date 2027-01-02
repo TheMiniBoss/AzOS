@@ -12,6 +12,8 @@ Add-Type -Name Keys -Namespace AzOS -MemberDefinition @'
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int w, int h, uint how);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int most);
+public struct RECT { public int left, top, right, bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr window, ref RECT at);
 [DllImport("user32.dll")] public static extern bool IsZoomed(System.IntPtr window);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint action, uint a, string b, uint how);
 '@
@@ -157,6 +159,46 @@ Click ($size.Width - 1) 33
 Start-Sleep 3
 $left = -not [AzOS.Keys]::IsWindowVisible($window)
 Save-Screen 'azos-left.png'
+# The buttons on the left, with the whole title bar of Notepad.
+Press-Win
+Start-Sleep 3
+Click ($start[0] + 608) ($start[1] + 568)
+Start-Sleep 2
+Click ($start[0] + 501) ($start[1] + 496)
+Start-Sleep 2
+Press-Win
+Start-Sleep 1
+function Press($down) { [AzOS.Keys]::mouse_event($(if ($down) { 2 } else { 4 }), 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+function Get-Left($window) { $at = [AzOS.Keys+RECT]::new(); [AzOS.Keys]::GetWindowRect($window, [ref]$at) | Out-Null; "$($at.left),$($at.top)" }
+$notepad = (Get-Process notepad).MainWindowHandle
+Move-Window $notepad 100 200 700 400
+Start-Sleep 2
+# A press in the middle of the bar moves the window, and brings it in front.
+$from = Get-Left $notepad
+[AzOS.Keys]::SetCursorPos(600, 215) | Out-Null
+Start-Sleep -Milliseconds 300
+Press $true
+for ($i = 1; $i -le 10; $i++) { [AzOS.Keys]::SetCursorPos(600 - 8 * $i, 215 - 10 * $i) | Out-Null; Start-Sleep -Milliseconds 40 }
+Press $false
+Start-Sleep 1
+$to = Get-Left $notepad
+$front = [AzOS.Keys]::GetForegroundWindow() -eq $notepad
+Save-Screen 'azos-bar.png'
+# A right click opens its menu.
+foreach ($button in 8, 16) { [AzOS.Keys]::mouse_event($button, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+Start-Sleep 1
+Save-Screen 'azos-bar-menu.png'
+foreach ($up in 0, 2) { [AzOS.Keys]::keybd_event(0x1B, 0, $up, [UIntPtr]::Zero) }
+Start-Sleep 1
+# A double click maximizes it, then its cross closes it.
+foreach ($i in 1, 2) { Press $true; Press $false }
+Start-Sleep 2
+$wide = [AzOS.Keys]::IsZoomed($notepad)
+Save-Screen 'azos-bar-zoomed.png'
+Click 20 ($before.Top + 47)
+Start-Sleep 2
+$shut = -not [AzOS.Keys]::IsWindowVisible($notepad)
+Write-Host "Title bar: from $from to $to, in front: $front, maximized: $wide, closed: $shut"
 Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"
 Get-Process $opened -ErrorAction SilentlyContinue | Where-Object Id -notin $there | Stop-Process -Force -ErrorAction SilentlyContinue
 
@@ -231,6 +273,7 @@ if ($failed) { throw 'AzOS did not stay open without an error' }
 if (-not $closed) { throw 'The cross of the preview did not close Notepad' }
 if (-not ($covered.notepad -and $covered.chrome)) { throw 'The buttons of AzOS were not on the windows' }
 if (-not ($zoomed -and $left)) { throw 'The buttons of AzOS did nothing' }
+if ($from -eq $to -or -not ($front -and $wide -and $shut)) { throw 'The title bar of AzOS did not do what the one of the app does' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }
