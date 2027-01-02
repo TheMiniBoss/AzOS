@@ -331,7 +331,7 @@ Remove-Item -Recurse $releases
 Open-It 'Quick settings' ($size.Width - 152) 14
 Start-Sleep 4
 Save-Screen 'azos-update.png'
-Click ($size.Width - 100) 226
+Open-It 'Restart AzOS' ($size.Width - 100) 226
 Start-Sleep 12
 Save-Screen 'azos-updated.png'
 Get-Content $log

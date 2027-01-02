@@ -721,7 +721,8 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
         let (status, clock, behind, update, media) =
             desktop.with(|d| (d.status, d.clock, d.screen.clone(), d.update, d.media.clone()));
         let mut tiles = Vec::new();
-        let mut volume = HStack![].into_element();
+        // Only what there is: an empty part would leave its space.
+        let mut parts = Vec::new();
         if let Some(status) = status {
             let (symbol, name) = network(status.network);
             tiles.push(fact(symbol, "Network", name.into()));
@@ -733,10 +734,11 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
                     format!("{}%", battery.level),
                 ));
             }
-            if let Some(sound) = status.sound {
-                volume = theme::tile(slider(&desktop, sound));
-            }
+            parts.push(row(tiles, Spacing::Small));
+            parts.extend(status.sound.map(|sound| theme::tile(slider(&desktop, sound))));
         }
+        parts.extend(media.map(playing));
+        parts.extend(update.then(new_version));
         let style = Bind::new(theme::style, place::use_style);
         let settings = desktop.clone();
         let close = desktop.clone();
@@ -750,10 +752,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
                 round("gearshape", "Settings", move || launch(&settings, SETTINGS)),
                 round("lock", "Lock", || system::power(Power::Lock)),
             ],
-            row(tiles, Spacing::Small),
-            volume,
-            media.map_or_else(|| HStack![].into_element(), playing),
-            if update { new_version() } else { HStack![].into_element() },
+            stack(Axis::Vertical, Spacing::Medium, parts),
             Spacer(),
             Picker("Style", style, theme::STYLES.map(|s| (s, s.look().name))),
         ]
