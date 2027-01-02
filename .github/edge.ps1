@@ -1,34 +1,26 @@
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -Name K -Namespace E -MemberDefinition @'
-public struct RECT { public int left, top, right, bottom; }
-[StructLayout(LayoutKind.Sequential)] public struct ABD { public int size; public System.IntPtr window; public uint message; public uint edge; public RECT at; public System.IntPtr param; }
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern System.IntPtr FindWindow(string name, string title);
-[DllImport("user32.dll")] public static extern bool ShowWindow(System.IntPtr window, int how);
-[DllImport("user32.dll")] public static extern bool IsWindowVisible(System.IntPtr window);
-[DllImport("user32.dll")] public static extern bool GetWindowRect(System.IntPtr window, ref RECT at);
-[DllImport("user32.dll")] public static extern System.IntPtr SendMessage(System.IntPtr window, uint message, System.IntPtr w, System.IntPtr l);
-[DllImport("user32.dll", SetLastError = true)] public static extern bool SystemParametersInfo(uint action, uint a, ref RECT b, uint how);
-[DllImport("shell32.dll")] public static extern System.IntPtr SHAppBarMessage(uint message, ref ABD data);
-'@
-$tray = [E.K]::FindWindow('Shell_TrayWnd', [NullString]::Value)
-Start-Process notepad -WindowStyle Maximized; Start-Sleep 4
-$pad = (Get-Process notepad).MainWindowHandle
-function Tell($what) {
-    $free = [E.K+RECT]::new(); [E.K]::SystemParametersInfo(0x30, 0, [ref]$free, 0) | Out-Null
-    $at = [E.K+RECT]::new(); [E.K]::GetWindowRect($pad, [ref]$at) | Out-Null
-    Write-Host "EDGE $what : free $($free.top)-$($free.bottom) notepad $($at.top)-$($at.bottom) taskbar $([E.K]::IsWindowVisible($tray))"
-}
-function Set-Free($how, $bottom) { $r = [E.K+RECT]::new(); $r.right = 1024; $r.bottom = $bottom; Write-Host "EDGE set $([E.K]::SystemParametersInfo(0x2F, 0, [ref]$r, $how)) $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
-function Watch($what) { foreach ($ms in 100, 900, 3000) { Start-Sleep -Milliseconds $ms; Tell "$what +$ms" } }
-Tell 'start'
-[E.K]::ShowWindow($tray, 0) | Out-Null; Watch 'taskbar hidden'
-Set-Free 2 767; Watch 'A sent'
-Set-Free 0 767; Watch 'B quiet'
-[E.K]::SendMessage($pad, 0x1A, 0x2F, 0) | Out-Null; Watch 'B told notepad'
-[E.K]::ShowWindow($pad, 9) | Out-Null; [E.K]::ShowWindow($pad, 3) | Out-Null; Watch 'B maximized again'
-Start-Process charmap; Watch 'B another app'
-$d = [E.K+ABD]::new(); $d.size = [Runtime.InteropServices.Marshal]::SizeOf($d); $d.window = $tray
-Write-Host "EDGE state $([E.K]::SHAppBarMessage(4, [ref]$d))"
-$d.param = 1; [E.K]::SHAppBarMessage(10, [ref]$d) | Out-Null; Watch 'C autohide'
-[E.K]::ShowWindow($tray, 0) | Out-Null; Watch 'C autohide, hidden'
-$d.param = 0; [E.K]::SHAppBarMessage(10, [ref]$d) | Out-Null; Watch 'C back'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+[void][Windows.UI.Notifications.Management.UserNotificationListener, Windows.UI.Notifications, ContentType = WindowsRuntime]
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+[void][Windows.UI.Notifications.UserNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
+[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1' } | Select-Object -First 1
+function Wait-It($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null, @($op)); if (-not $t.Wait(15000)) { throw 'no answer' }; $t.Result }
+function Say($t) { Write-Host "EDGE $t" }
+Say (Get-CimInstance Win32_OperatingSystem).Caption
+$l = [Windows.UI.Notifications.Management.UserNotificationListener]::Current
+try { Say "status $($l.GetAccessStatus())" } catch { Say "status: $_" }
+try { Say "asked $(Wait-It $l.RequestAccessAsync() ([Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus]))" } catch { Say "ask: $_" }
+try { Say "status $($l.GetAccessStatus())" } catch { Say "status: $_" }
+$list = [System.Collections.Generic.IReadOnlyList[Windows.UI.Notifications.UserNotification]]
+function Show-All($when) {
+  try { $all = Wait-It $l.GetNotificationsAsync(1) $list; Say "$when count $($all.Count)"
+    foreach ($n in $all) { $b = $n.Notification.Visual.GetBinding('ToastGeneric'); Say "  $($n.Id) $($n.AppInfo.DisplayInfo.DisplayName) [$($n.AppInfo.AppUserModelId)] $($n.CreationTime) : $(($b.GetTextElements() | ForEach-Object { $_.Text }) -join ' | ')" } ; $script:all = $all } catch { Say "$when list: $_" } }
+Show-All 'before'
+$x = New-Object Windows.Data.Xml.Dom.XmlDocument
+$x.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Hello</text><text>From a try</text></binding></visual></toast>')
+$id = (Get-StartApps | Where-Object Name -like '*PowerShell*' | Select-Object -First 1).AppID; Say "as $id"
+try { [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id).Show((New-Object Windows.UI.Notifications.ToastNotification $x)) } catch { Say "toast: $_" }
+Start-Sleep 3; Show-All 'after'
+try { Register-ObjectEvent $l NotificationChanged -Action {} -ErrorAction Stop | Out-Null; Say 'event ok' } catch { Say "event: $_" }
+if ($all) { try { $l.RemoveNotification($all[0].Id); Start-Sleep 1; Show-All 'removed' } catch { Say "remove: $_" } }
+Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener' -ErrorAction SilentlyContinue | Out-String | Write-Host

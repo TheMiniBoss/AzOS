@@ -10,4 +10,4 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
-      - run: ./.github/edge.ps1
+      - run: powershell -File ./.github/edge.ps1
