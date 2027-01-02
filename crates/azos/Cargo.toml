@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 azos-core.workspace = true
 veka.workspace = true
+# The grid of a terminal, what programs write to it, and the pseudo console of Windows.
+alacritty_terminal = { version = "0.26", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
 azos-windows.workspace = true

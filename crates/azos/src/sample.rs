@@ -40,7 +40,7 @@ pub fn start(desktop: &Shared<Desktop>) {
         "Sketch",
         "Spotify",
         "Steam",
-        "Terminal",
+        "Console",
         "Visual Studio Code",
         "Weather",
     ];
@@ -67,7 +67,7 @@ pub fn start(desktop: &Shared<Desktop>) {
                 window(1, "Firefox", "Veka"),
                 window(2, "Notepad", "Notes"),
                 window(3, "Firefox", "AzOS"),
-                window(4, "Terminal", "cargo"),
+                window(4, "Console", "cargo"),
             ],
             active: Some(WindowId(1)),
         });
@@ -798,4 +798,23 @@ pub fn png(picture: &Icon) -> Result<Vec<u8>, String> {
 pub fn copy_picture(picture: &Icon, _: Option<isize>) -> Result<(), String> {
     println!("copy: {} x {}", picture.width, picture.height);
     Ok(())
+}
+
+pub struct Shell {
+    pub name: &'static str,
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub variables: Vec<(String, String)>,
+}
+
+/// The first one is that of a new tab.
+pub fn shells() -> Vec<Shell> {
+    ["bash", "sh"]
+        .map(|name| Shell {
+            name,
+            program: format!("/bin/{name}"),
+            arguments: Vec::new(),
+            variables: vec![("TERM".into(), "xterm-256color".into())],
+        })
+        .into()
 }
