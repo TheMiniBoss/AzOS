@@ -1,11 +1,10 @@
 //! The Files app: the folders of the user, and what can be done in them.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::mpsc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -14,6 +13,7 @@ use azos_core::files::{
     Entry, Job, Way, by_name, can_take, free_name, in_order, name_of, refusal, same_drive, size, steps,
     summary,
 };
+use azos_core::photos::is_picture;
 use veka::foundation::{DropOperation, Key as Press, Modifiers};
 use veka::graphics::CornerRadii;
 use veka::prelude::*;
@@ -23,10 +23,10 @@ use veka::ui::views::{
     stack,
 };
 
-use crate::desktop::{Desktop, image};
+use crate::desktop::Desktop;
 use crate::settings::{note, quiet, symbol};
 use crate::views::fill;
-use crate::{system, theme};
+use crate::{photos, pictures, system, theme};
 
 /// The name of its window.
 pub const WINDOW: &str = "files";
@@ -65,13 +65,10 @@ struct Files {
     naming: Option<Naming>,
     draft: String,
     refused: Option<String>,
-    pictures: HashMap<String, ImageData>,
 }
 
 thread_local! {
     static STATE: RefCell<Option<Shared<Files>>> = const { RefCell::new(None) };
-    /// The pictures already asked for.
-    static ASKED: RefCell<HashSet<String>> = RefCell::default();
 }
 
 /// The folder on screen, for the thread that follows it. `None` once the window is closed.
@@ -115,6 +112,12 @@ pub fn reveal(file: PathBuf) {
         files.update(|f| f.awaited = Some(name_of(&file)));
         read(&files);
     }
+    open();
+}
+
+/// Opens on a folder.
+pub fn open_on(folder: PathBuf) {
+    go(&state(), folder);
     open();
 }
 
@@ -194,10 +197,8 @@ fn walk(files: &Shared<Files>, step: impl FnOnce(&mut Way)) {
         f.awaited = None;
         f.typed.clear();
         f.refused = None;
-        // Those of the kinds stay: they serve in every folder.
-        f.pictures.retain(|of, _| of.starts_with('.'));
     });
-    ASKED.with_borrow_mut(|a| a.retain(|of| of.starts_with('.')));
+    pictures::forget();
     read(files);
 }
 
@@ -315,6 +316,8 @@ fn paths(entries: &[Entry]) -> Vec<PathBuf> {
 fn open_entry(files: &Shared<Files>, entry: &Entry) {
     if entry.folder {
         go(files, entry.path.clone());
+    } else if is_picture(entry) {
+        photos::open_on(&entry.path);
     } else {
         system::open_file(entry.path.clone());
     }
@@ -335,7 +338,7 @@ fn open_chosen(files: &Shared<Files>) {
 fn copy_chosen(files: &Shared<Files>, cut: bool) {
     let chosen = paths(&files.with(Files::chosen));
     if !chosen.is_empty() {
-        system::copy_files(&chosen, cut);
+        system::copy_files(&chosen, cut, WINDOW);
     }
 }
 
@@ -345,9 +348,9 @@ fn paste(files: &Shared<Files>) {
         return;
     };
     if !cut {
-        system::work(Job::Copy(copied, here));
+        system::work(Job::Copy(copied, here), WINDOW, done);
     } else if can_take(&here, &copied) {
-        system::work(Job::Move(copied, here));
+        system::work(Job::Move(copied, here), WINDOW, done);
         system::forget_files();
     }
 }
@@ -355,7 +358,7 @@ fn paste(files: &Shared<Files>) {
 fn recycle_chosen(files: &Shared<Files>) {
     let chosen = paths(&files.with(Files::chosen));
     if !chosen.is_empty() {
-        system::work(Job::Recycle(chosen));
+        system::work(Job::Recycle(chosen), WINDOW, done);
     }
 }
 
@@ -388,69 +391,9 @@ fn end_naming(files: &Shared<Files>) {
     });
     match naming {
         Naming::Rename(path) if name_of(&path) == name => {}
-        Naming::Rename(path) => system::work(Job::Rename(path, name)),
-        Naming::NewFolder(here) => system::work(Job::NewFolder(here, name)),
+        Naming::Rename(path) => system::work(Job::Rename(path, name), WINDOW, done),
+        Naming::NewFolder(here) => system::work(Job::NewFolder(here, name), WINDOW, done),
     }
-}
-
-// The pictures
-
-/// What the picture of an entry is kept under: its path when it has its own, or else its kind.
-fn picture_of(entry: &Entry) -> String {
-    if entry.has_own_picture() {
-        entry.path.display().to_string()
-    } else if entry.folder {
-        "./".into()
-    } else {
-        format!(".{}", entry.extension().unwrap_or_default())
-    }
-}
-
-/// Asks for it once, on a thread that reads them one at a time. Only the rows on screen come here.
-fn ask_picture(of: &str, entry: &Entry) {
-    static ASK: OnceLock<mpsc::Sender<(String, PathBuf)>> = OnceLock::new();
-    if !ASKED.with_borrow_mut(|a| a.insert(of.into())) {
-        return;
-    }
-    let ask = ASK.get_or_init(|| {
-        let (ask, asked) = mpsc::channel::<(String, PathBuf)>();
-        thread::spawn(move || {
-            for (of, path) in asked {
-                let Some(picture) = system::file_picture(&path) else {
-                    continue;
-                };
-                run_on_main_thread(move || {
-                    // The user may have left its folder.
-                    if ASKED.with_borrow(|a| a.contains(&of))
-                        && let Some(picture) = image(picture)
-                    {
-                        state().update(|f| f.pictures.insert(of, picture));
-                    }
-                });
-            }
-        });
-        ask
-    });
-    let _ = ask.send((of.into(), entry.path.clone()));
-}
-
-fn picture(files: &Shared<Files>, entry: &Entry, side: f32) -> Element {
-    let of = picture_of(entry);
-    let faded = if entry.hidden { 0.5 } else { 1.0 };
-    match files.with(|f| f.pictures.get(&of).cloned()) {
-        Some(picture) => Image(picture).resizable().scaled_to_fit().frame(side, side),
-        None => {
-            ask_picture(&of, entry);
-            SystemImage(if entry.folder { "folder" } else { "doc" })
-                .font(Font::System {
-                    size: side * 0.7,
-                    weight: Weight::Regular,
-                })
-                .frame(side, side)
-        }
-    }
-    .opacity(faded)
-    .accessibility_hidden(true)
 }
 
 // The window
@@ -518,7 +461,7 @@ fn sidebar(files: &Shared<Files>) -> Element {
     ]
 }
 
-fn round(symbol: &str, name: &str, on: bool, action: impl FnMut() + 'static) -> Element {
+pub fn round(symbol: &str, name: &str, on: bool, action: impl FnMut() + 'static) -> Element {
     ButtonWith(Label(name, symbol).label_style(LabelStyle::IconOnly), action)
         .disabled(!on)
         .accessibility_label(name)
@@ -690,9 +633,9 @@ fn table(files: &Shared<Files>, shown: Vec<Entry>) -> Element {
         vec![
             TableColumn(
                 "Name",
-                cell(files, |files, entry| {
+                cell(files, |_, entry| {
                     HStack![spacing: Spacing::Small;
-                        picture(files, entry, 22.0),
+                        pictures::view(entry, 22.0),
                         Text(entry.name.clone()).line_limit(1),
                     ]
                     .into_element()
@@ -738,7 +681,7 @@ fn grid(files: &Shared<Files>, shown: Vec<Entry>) -> Element {
             Color::hex(0).opacity(0.0).into()
         };
         let view = VStack![spacing: Spacing::Small;
-            picture(&files, entry, 72.0),
+            pictures::view(entry, 72.0),
             Text(entry.name.clone()).font(Font::Footnote).line_limit(2).multiline_text_alignment(TextAlignment::Center),
         ]
         .padding(Spacing::Small)
@@ -804,10 +747,11 @@ fn takes_files(view: Element, folder: PathBuf) -> Element {
     let (to, within) = (folder.clone(), folder.clone());
     view.drop_destination(&[FILE_KIND], move |items, _| {
         let (paths, to) = (dropped(&items), to.clone());
-        system::work(match drop_operation() {
+        let job = match drop_operation() {
             DropOperation::Move => Job::Move(paths, to),
             _ => Job::Copy(paths, to),
-        });
+        };
+        system::work(job, WINDOW, done);
     })
     .drop_accepts(move |items, _| can_take(&within, &dropped(items)))
     .drop_operation(move |proposal| {

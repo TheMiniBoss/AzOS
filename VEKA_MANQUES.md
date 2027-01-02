@@ -94,3 +94,10 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
   for now: it opens with Enter or the menu. The view as pictures has both.
 - **Example**: `Table(files, key, columns).selection(chosen).on_primary_action(|keys| open(keys)).row_draggable(|keys| Payload::files(…))`
 - **Urgency**: blocking for the list view of the Files app.
+
+### [ ] 15. Turn an image
+- **What is missing**: `.rotation_effect` on an `Image` does not turn its pixels: the picture stays upright, stretched into
+  the box around the turned view. The painter keeps only that box for `DrawCommand::Image`. Seen in 0.127.10.
+- **Why**: a "Turn" button in the Photos app, for a picture that was saved on its side.
+- **Example**: `Image(picture).resizable().frame(w, h).rotation_effect(90.0)`
+- **Urgency**: blocking for that button only, which AzOS does not have for now.

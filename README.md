@@ -80,6 +80,13 @@ network do, and what each program takes, all its processes together. Delete or *
 question. What Windows needs to run is never ended, and what belongs to an administrator stays too. Ctrl+Shift+Esc
 still opens the Task Manager.
 
+## Photos
+
+**Photos**, in the start panel, shows the pictures of the Pictures folder. A picture opened in Files opens there too, with
+the others of its folder. The wheel, a pinch or a double click zooms where the pointer is, a drag moves the picture, the
+arrow keys go to the next one, Delete sends it to the recycle bin and Escape goes back to all of them. It reads what Windows
+can read, and the other programs stay in "Open with…". A GIF shows its first image only. Turning a picture waits for Veka.
+
 ## Buttons of the windows (beta)
 
 The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their

@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{FILES, Icon, SETTINGS, TASKS, with_ours};
+use azos_core::apps::{FILES, Icon, PHOTOS, SETTINGS, TASKS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
@@ -38,7 +38,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{files, settings, tasks};
+use crate::{files, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -563,10 +563,11 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 3] = [
+const OUR_APPS: [(&str, &str); 4] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
+    (photos::WINDOW, PHOTOS),
 ];
 
 /// The apps of AzOS are windows of one program: each has its own place in the Dock.
@@ -618,31 +619,38 @@ pub fn reveal(path: PathBuf) {
     for_files(move || azos_windows::files::reveal(&path).map_err(|e| e.to_string()));
 }
 
-fn files_window() -> Option<isize> {
-    match veka::window_handle(files::WINDOW) {
+fn owner(window: &str) -> Option<isize> {
+    match veka::window_handle(window) {
         Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
         _ => None,
     }
 }
 
-pub fn work(job: Job) {
-    let owner = files_window();
-    for_files(move || {
-        let done = azos_windows::files::apply(&job, owner);
-        done.map(|_| ()).map_err(|e| e.message())
+/// Does it for one of our windows, and tells how it ended.
+pub fn work(job: Job, window: &'static str, done: fn(Result<(), String>)) {
+    let owner = owner(window);
+    thread::spawn(move || {
+        let result = azos_windows::files::apply(&job, owner);
+        let result = result.map(|_| ()).map_err(|e| e.message());
+        run_on_main_thread(move || done(result));
     });
 }
 
-pub fn copy_files(paths: &[PathBuf], cut: bool) {
-    if let Some(owner) = files_window() {
+pub fn copy_files(paths: &[PathBuf], cut: bool, window: &str) {
+    if let Some(owner) = owner(window) {
         let _ = told("the clipboard", azos_windows::files::copy(paths, cut, owner));
     }
 }
 
 pub fn forget_files() {
-    if let Some(owner) = files_window() {
+    if let Some(owner) = owner(files::WINDOW) {
         let _ = told("the clipboard", azos_windows::files::forget(owner));
     }
+}
+
+/// A picture, and its own size.
+pub fn read_picture(path: &Path) -> Result<(Icon, (u32, u32)), String> {
+    azos_windows::photos::read(path).map_err(|e| e.message())
 }
 
 // The tasks
