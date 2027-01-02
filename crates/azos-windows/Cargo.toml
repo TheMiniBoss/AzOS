@@ -15,9 +15,13 @@ azos-core.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
+    "ApplicationModel",
     "Foundation",
+    "Foundation_Collections",
     "Media_Control",
     "Storage_Streams",
+    "UI_Notifications",
+    "UI_Notifications_Management",
     "Wdk_System_SystemInformation",
     "Wdk_System_SystemServices",
     "Win32_Devices_FunctionDiscovery",

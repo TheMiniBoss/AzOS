@@ -11,6 +11,7 @@ mod desktop;
 mod files;
 mod hiding;
 mod notes;
+mod notices;
 mod overview;
 mod photos;
 mod pictures;

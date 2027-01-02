@@ -147,6 +147,21 @@ pub fn quick(update: bool, media: bool) -> Size {
     Size::new(QUICK.width, QUICK.height + more)
 }
 
+/// What the notifications add to the calendar.
+pub const NOTE: f32 = 72.0;
+pub const NOTES_TITLE: f32 = 36.0;
+
+/// The size of the calendar, with this many notifications; `None` when Windows does not give them.
+pub fn calendar(notes: Option<usize>) -> Size {
+    let more = match notes {
+        Some(0) => 0.0,
+        // The others with the wheel.
+        Some(count) => NOTES_TITLE + PREVIEW_GAP + count.min(3) as f32 * (NOTE + PREVIEW_GAP),
+        None => NOTES_TITLE + PREVIEW_GAP,
+    };
+    Size::new(CALENDAR.width, CALENDAR.height + more)
+}
+
 /// A panel in the corner it comes from.
 pub fn corner_frame(free: Rect, size: Size) -> Rect {
     let h = size.height.min(free.height() - 2.0 * GAP);

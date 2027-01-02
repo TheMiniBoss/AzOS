@@ -49,6 +49,12 @@ impl Clock {
         format!("{:02}:{:02}", self.hour, self.minute)
     }
 
+    /// `Fri 1 Jan`.
+    pub fn day(&self) -> String {
+        let (day, month) = self.words();
+        format!("{} {} {}", &day[..3], self.day, &month[..3])
+    }
+
     /// `Friday 1 January`.
     pub fn date(&self) -> String {
         let (day, month) = self.words();
@@ -59,8 +65,7 @@ impl Clock {
 /// `Fri 1 Jan  09:05`.
 impl fmt::Display for Clock {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (day, month) = self.words();
-        write!(f, "{} {} {}  {}", &day[..3], self.day, &month[..3], self.time())
+        write!(f, "{}  {}", self.day(), self.time())
     }
 }
 

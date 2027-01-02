@@ -53,6 +53,10 @@ minimized window shows its icon only. Win+Tab still opens the view of Windows, w
 A click on the clock opens the month, with the time and the day. The arrows, on screen or on the keyboard, go through the
 others. The state of the computer, next to it, opens the quick settings.
 
+Under it are the notifications that Windows keeps, and a dot next to the clock says that some came since. A click goes to
+the app, the cross removes one, and **Clear all** the others. Windows gives them only once you allow it: **Allow** opens the
+right page of its Settings. They stay on the computer.
+
 ## What plays
 
 When an app plays music or a video, the quick settings show its title and its cover, with previous, pause and next: the
