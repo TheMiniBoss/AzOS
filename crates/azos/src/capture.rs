@@ -138,10 +138,10 @@ fn keep(area: Area) {
     let Some(still) = leave() else {
         return;
     };
-    let turn = state().with(|c| c.turn);
+    let (turn, owner) = (state().with(|c| c.turn), system::owner(WINDOW));
     thread::spawn(move || {
         let picture = part(&still.pixels, area);
-        let file = system::keep_still(&picture, WINDOW);
+        let file = system::keep_still(&picture, owner);
         let Some(seen) = image(picture) else {
             return;
         };

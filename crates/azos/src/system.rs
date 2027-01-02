@@ -685,7 +685,8 @@ pub fn reveal(path: PathBuf) {
     for_files(move || azos_windows::files::reveal(&path).map_err(|e| e.to_string()));
 }
 
-fn owner(window: &str) -> Option<isize> {
+/// What Windows calls a window of ours. Only the main thread knows.
+pub fn owner(window: &str) -> Option<isize> {
     match veka::window_handle(window) {
         Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
         _ => None,
@@ -727,7 +728,7 @@ pub fn still(screen: &Screen) -> Option<(Icon, Vec<Area>)> {
 }
 
 /// Puts a picture on the clipboard, and in the folder where Windows keeps its own.
-pub fn keep_still(picture: &Icon, window: &str) -> Result<PathBuf, String> {
+pub fn keep_still(picture: &Icon, owner: Option<isize>) -> Result<PathBuf, String> {
     let [_, _, _, _, pictures, ..] = places();
     let folder = pictures
         .ok_or("Windows has no Pictures folder")?
@@ -743,10 +744,9 @@ pub fn keep_still(picture: &Icon, window: &str) -> Result<PathBuf, String> {
         .expect("there is always a next number");
     azos_windows::capture::save(picture, &path).map_err(|e| e.message())?;
     let png = std::fs::read(&path).map_err(|e| why(&e))?;
-    if let Some(owner) = owner(window) {
-        azos_windows::capture::copy(picture, &png, owner)
-            .map_err(|e| format!("Kept in Pictures, but not copied: {}", e.message()))?;
-    }
+    let owner = owner.ok_or("Kept in Pictures, but not copied")?;
+    azos_windows::capture::copy(picture, &png, owner)
+        .map_err(|e| format!("Kept in Pictures, but not copied: {}", e.message()))?;
     Ok(path)
 }
 

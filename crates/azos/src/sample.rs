@@ -585,8 +585,12 @@ pub fn still(screen: &Screen) -> Option<(Icon, Vec<Area>)> {
     Some((drawn, windows))
 }
 
+pub fn owner(_: &str) -> Option<isize> {
+    None
+}
+
 /// Not a real PNG: only to see where it goes.
-pub fn keep_still(picture: &Icon, _: &str) -> Result<PathBuf, String> {
+pub fn keep_still(picture: &Icon, _: Option<isize>) -> Result<PathBuf, String> {
     let [_, _, _, _, pictures, ..] = places();
     let folder = pictures.ok_or("no Pictures folder")?.join("Screenshots");
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
