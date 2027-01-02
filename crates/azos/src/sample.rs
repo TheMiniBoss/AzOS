@@ -1,10 +1,14 @@
 //! Sample data where there is no Windows, to see and test the views.
 
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+
 use azos_core::apps::{App, Icon, with_ours};
 use azos_core::buttons::{Buttons, Kind};
 use azos_core::clock::Clock;
 use azos_core::dock::Click;
 use azos_core::edge::Edge;
+use azos_core::files::{Entry, Job, Moment};
 use azos_core::settings::{
     Change, Computer, Devices, Display, Drive, From, Idle, Keys, Mode, Pointer, Power as Idles, Program,
     Settings, Startup,
@@ -16,7 +20,7 @@ use veka::prelude::*;
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key,
 };
-use crate::{place, settings};
+use crate::{files, place, settings};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -350,4 +354,109 @@ pub fn click(click: Click) {
 
 pub fn close(windows: &[WindowId]) {
     println!("close: {windows:?}");
+}
+
+// The files: the real ones of the folder in `HOME`
+
+pub fn places() -> [Option<PathBuf>; 7] {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let within = |name: &str| Some(home.as_ref()?.join(name));
+    let [desktop, documents, downloads, pictures, music, videos] =
+        ["Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos"].map(within);
+    [
+        home.clone(),
+        desktop,
+        documents,
+        downloads,
+        pictures,
+        music,
+        videos,
+    ]
+}
+
+pub fn drives() -> Vec<Drive> {
+    vec![Drive {
+        letter: "/".into(),
+        name: "System".into(),
+        size: 1 << 40,
+        free: 300 << 30,
+    }]
+}
+
+pub fn read_folder(path: &Path) -> Result<Vec<Entry>, String> {
+    let entry = |entry: std::io::Result<std::fs::DirEntry>| {
+        let entry = entry.ok()?;
+        let (facts, name) = (
+            entry.metadata().ok()?,
+            entry.file_name().to_string_lossy().into_owned(),
+        );
+        Some(Entry {
+            hidden: name.starts_with('.'),
+            path: entry.path(),
+            folder: facts.is_dir(),
+            size: facts.is_file().then_some(facts.len()),
+            changed: Some(Moment {
+                year: 2027,
+                month: 1,
+                day: 1 + (facts.len() % 28) as u16,
+                hour: 9,
+                minute: 41,
+            }),
+            name,
+        })
+    };
+    let entries = std::fs::read_dir(path).map_err(|e| e.to_string())?;
+    Ok(entries.filter_map(entry).collect())
+}
+
+pub fn file_picture(path: &Path) -> Option<Icon> {
+    path.extension()
+        .map(|e| icon(e.len() + usize::from(e.as_encoded_bytes()[0])))
+}
+
+pub fn open_file(path: PathBuf) {
+    println!("open: {}", path.display());
+}
+
+pub fn open_file_with(path: PathBuf) {
+    println!("open with: {}", path.display());
+}
+
+pub fn reveal(path: PathBuf) {
+    println!("reveal: {}", path.display());
+}
+
+pub fn work(job: Job) {
+    println!("{job:?}");
+    let named = |file: &Path, to: &Path| to.join(file.file_name().unwrap_or_default());
+    let done = match job {
+        Job::Copy(files, to) => files
+            .iter()
+            .try_for_each(|f| std::fs::copy(f, named(f, &to)).map(|_| ())),
+        Job::Move(files, to) => files.iter().try_for_each(|f| std::fs::rename(f, named(f, &to))),
+        Job::Recycle(files) => {
+            let bin = std::env::temp_dir().join("azos-bin");
+            let _ = std::fs::create_dir_all(&bin);
+            files.iter().try_for_each(|f| std::fs::rename(f, named(f, &bin)))
+        }
+        Job::Rename(file, name) => std::fs::rename(&file, file.with_file_name(name)),
+        Job::NewFolder(within, name) => std::fs::create_dir(within.join(name)),
+    };
+    files::done(done.map_err(|e| e.to_string()));
+}
+
+thread_local! {
+    static COPIED: RefCell<Option<(Vec<PathBuf>, bool)>> = const { RefCell::new(None) };
+}
+
+pub fn copy_files(paths: &[PathBuf], cut: bool) {
+    COPIED.set(Some((paths.to_vec(), cut)));
+}
+
+pub fn copied_files() -> Option<(Vec<PathBuf>, bool)> {
+    COPIED.with_borrow(Clone::clone)
+}
+
+pub fn forget_files() {
+    COPIED.set(None);
 }

@@ -48,7 +48,7 @@ pub fn items(list: &WindowList, apps: &[App], pins: &[String]) -> Vec<Item> {
 /// What the Dock holds until the user pins something: the files, the browser, the store and the settings.
 pub fn first_pins(apps: &[App]) -> Vec<String> {
     const IDS: [&str; 4] = [
-        "Microsoft.Windows.Explorer",
+        crate::apps::FILES,
         "MSEdge",
         "Microsoft.WindowsStore_8wekyb3d8bbwe!App",
         crate::apps::SETTINGS,

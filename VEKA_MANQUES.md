@@ -86,3 +86,11 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Why**: the bar of AzOS covered the top of the maximized windows, and so would its buttons on the other apps.
 - **Example**: `Window::new("bar").chrome(Chrome::transparent()).size(Size::new(46.0, 30.0))` makes a window of 46 by 30 pixels at 100%.
 - **Urgency**: not blocking (the content takes its own size in the corner, and the rest of the window is clear).
+
+### [ ] 14. A double click and a drag on a row of a `List` or a `Table`
+- **What is missing**: a row whose content has `.draggable`, a tap gesture or a `.content_shape` no longer takes its
+  click, so it is never chosen; and a gesture around the list does not see the clicks that its rows take.
+- **Why**: the Files app, where a double click opens a file and a row is dragged to a folder. Its list view does without
+  for now: it opens with Enter or the menu. The view as pictures has both.
+- **Example**: `Table(files, key, columns).selection(chosen).on_primary_action(|keys| open(keys)).row_draggable(|keys| Payload::files(…))`
+- **Urgency**: blocking for the list view of the Files app.
