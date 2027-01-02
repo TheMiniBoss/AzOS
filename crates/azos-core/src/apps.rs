@@ -5,6 +5,8 @@ use crate::windows::Window;
 /// The Settings of Windows.
 const WINDOWS_SETTINGS: &str =
     "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+/// The File Explorer of Windows.
+const EXPLORER: &str = "Microsoft.Windows.Explorer";
 /// Those of AzOS, which have no line in the Start menu of Windows.
 pub const SETTINGS: &str = "AzOS.Settings";
 pub const FILES: &str = "AzOS.Files";
@@ -56,6 +58,10 @@ pub fn app_of<'a>(apps: &'a [App], window: &Window) -> Option<&'a App> {
         .and_then(|id| apps.iter().find(|app| same(&app.id, id)));
     by_id.or_else(|| {
         let program = window.program.as_deref()?;
+        // Each folder of the Start menu opens with it too.
+        if program.to_lowercase().ends_with(r"\explorer.exe") {
+            return apps.iter().find(|app| app.id == EXPLORER);
+        }
         apps.iter()
             .find(|app| app.program.as_deref().is_some_and(|p| same(p, program)))
     })
@@ -215,6 +221,8 @@ mod tests {
         let apps = [
             app("Chrome", "Google Chrome", Some(r"C:\Chrome\chrome.exe")),
             app("Store!App", "Calculator", None),
+            app("C:\\Kit", "A folder", Some(r"C:\Windows\explorer.exe")),
+            app(EXPLORER, "File Explorer", None),
         ];
         let name = |w: Window| app_of(&apps, &w).map(|a| a.name.as_str());
         assert_eq!(
@@ -229,6 +237,10 @@ mod tests {
         assert_eq!(
             name(window(Some("Chrome.Profile1"), Some(r"C:\Chrome\chrome.exe"))),
             Some("Google Chrome")
+        );
+        assert_eq!(
+            name(window(None, Some(r"C:\Windows\explorer.exe"))),
+            Some("File Explorer")
         );
         assert_eq!(name(window(None, Some(r"C:\other.exe"))), None);
         assert_eq!(name(window(None, None)), None);
