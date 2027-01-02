@@ -71,7 +71,7 @@ pub fn declare(app: App, shell: fn(&str, &str, Size) -> Window) -> App {
 
 /// Its icon.
 pub fn start(desktop: &Shared<Desktop>) {
-    let drawn = ImageRenderer::new(symbol("camera.viewfinder", 0x2F9E8F, 64.0))
+    let drawn = ImageRenderer::new(symbol("viewfinder", 0x2F9E8F, 64.0))
         .is_opaque(false)
         .scale(2.0)
         .rgba();
