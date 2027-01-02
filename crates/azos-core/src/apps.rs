@@ -12,6 +12,7 @@ const EXPLORER: &str = "Microsoft.Windows.Explorer";
 pub const SETTINGS: &str = "AzOS.Settings";
 pub const FILES: &str = "AzOS.Files";
 pub const TASKS: &str = "AzOS.Tasks";
+pub const NOTES: &str = "AzOS.Notes";
 pub const PHOTOS: &str = "AzOS.Photos";
 
 /// An app of the Start menu: a desktop program or a Store app.
@@ -38,11 +39,12 @@ pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
 /// Adds the apps of AzOS, which are windows of `program`, and calls those of Windows that they replace by their full
 /// name.
 pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
-    const OURS: [(&str, &str); 4] = [
+    const OURS: [(&str, &str); 5] = [
         (SETTINGS, "Settings"),
         (FILES, "Files"),
         (TASKS, "Tasks"),
         (PHOTOS, "Photos"),
+        (NOTES, "Notes"),
     ];
     for app in &mut apps {
         let replaced = [WINDOWS_SETTINGS, WINDOWS_PHOTOS].contains(&app.id.as_str());
