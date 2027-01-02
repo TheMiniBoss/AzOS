@@ -1,0 +1,41 @@
+# Runs the try of Notes many times, to see why it once kept nothing. On this branch only.
+name: Notes again
+
+on:
+  push:
+    branches: [try/notes]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked --bin azos
+      - uses: actions/upload-artifact@v7
+        with:
+          name: azos
+          path: target/release/azos.exe
+  again:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        turn: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: azos
+          path: target/release
+      - run: |
+          $bad = 0
+          foreach ($i in 1..6) { try { ./.github/try-notes.ps1 } catch { Write-Host "turn ${i}: $_"; $bad++ } }
+          if ($bad) { throw "$bad went wrong" }
+        timeout-minutes: 25
