@@ -338,19 +338,25 @@ pub fn zoom(window: WindowId) {
     let _ = told("the window", windows::zoom(window));
 }
 
-/// A click in another app, or in the Settings, closes the panel.
-pub fn close_outside() {
-    let settings = match veka::window_handle(settings::WINDOW) {
+/// A click in another app, or in the Settings, closes the panel that opens now. The one it replaces may
+/// still be on screen: Veka hides and shows the windows a bit later.
+pub fn close_outside(replaced: Option<Panel>) {
+    let handle = |name| match veka::window_handle(name) {
         Some(RawWindowHandle::Win32(handle)) => Some(WindowId(handle.hwnd.get())),
         _ => None,
     };
+    let others: Vec<_> = [Some(settings::WINDOW), replaced.map(Panel::window)]
+        .into_iter()
+        .flatten()
+        .filter_map(handle)
+        .collect();
     static OPENED: AtomicU32 = AtomicU32::new(0);
     let this = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     thread::spawn(move || {
         let (mut ours, mut waits) = (false, 0);
         loop {
             thread::sleep(Duration::from_millis(150));
-            let now = windows::ours_in_front(settings);
+            let now = windows::ours_in_front(&others);
             if ours && !now {
                 break;
             }
@@ -361,7 +367,12 @@ pub fn close_outside() {
                 return;
             }
         }
-        on_main(|desktop| show(desktop, None));
+        on_main(move |desktop| {
+            // Between two panels, another app has the keyboard for a moment.
+            if OPENED.load(Ordering::Relaxed) == this {
+                show(desktop, None);
+            }
+        });
     });
 }
 

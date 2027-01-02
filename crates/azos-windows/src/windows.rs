@@ -215,8 +215,8 @@ pub(crate) fn whole(screen: HMONITOR) -> Option<Area> {
     })
 }
 
-/// Whether a window of AzOS has the keyboard, other than this one.
-pub fn ours_in_front(except: Option<WindowId>) -> bool {
+/// Whether a window of AzOS has the keyboard, other than these.
+pub fn ours_in_front(except: &[WindowId]) -> bool {
     let mut process = 0;
     // SAFETY: accept any window; `process` is a local.
     let front = unsafe {
@@ -224,7 +224,7 @@ pub fn ours_in_front(except: Option<WindowId>) -> bool {
         GetWindowThreadProcessId(front, Some(&mut process));
         front
     };
-    process == std::process::id() && Some(id(front)) != except
+    process == std::process::id() && !except.contains(&id(front))
 }
 
 /// Brings a window in front, out of the dock if it was minimized. Windows refuses when AzOS itself is

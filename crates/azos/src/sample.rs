@@ -13,7 +13,9 @@ use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
-use crate::desktop::{Behind, Desktop, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key};
+use crate::desktop::{
+    Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key,
+};
 use crate::{place, settings};
 
 pub fn start(desktop: &Shared<Desktop>) {
@@ -181,7 +183,7 @@ pub fn zoom(window: WindowId) {
     println!("zoom: {window:?}");
 }
 
-pub fn close_outside() {}
+pub fn close_outside(_: Option<Panel>) {}
 
 /// A computer with a bit of everything.
 pub fn read_settings() {

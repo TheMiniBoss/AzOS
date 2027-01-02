@@ -205,7 +205,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
             set_window_frame_on(panel.window(), &place.screen, frame);
         }
         show_window(panel.window());
-        system::close_outside();
+        system::close_outside(before.map(|(before, _)| before).filter(|before| *before != panel));
     }
 }
 
