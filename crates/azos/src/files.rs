@@ -107,6 +107,17 @@ pub fn open() {
     open_window(WINDOW);
 }
 
+/// Opens on the folder of a file, with the file chosen.
+pub fn reveal(file: PathBuf) {
+    if let Some(folder) = file.parent() {
+        let files = state();
+        go(&files, folder.to_path_buf());
+        files.update(|f| f.awaited = Some(name_of(&file)));
+        read(&files);
+    }
+    open();
+}
+
 fn appeared() {
     let files = state();
     read_places(&files);

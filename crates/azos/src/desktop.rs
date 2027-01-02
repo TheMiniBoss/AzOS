@@ -13,7 +13,7 @@ use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{buttons, files, hiding, overview, place, preview, settings, system, theme};
+use crate::{buttons, files, hiding, overview, place, preview, settings, system, tasks, theme};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -185,6 +185,7 @@ pub fn click(desktop: &Shared<Desktop>, click: Click) {
     match click {
         Click::Launch(app) if app == apps::SETTINGS => settings::open(desktop),
         Click::Launch(app) if app == apps::FILES => files::open(),
+        Click::Launch(app) if app == apps::TASKS => tasks::open(),
         click => system::click(click),
     }
 }

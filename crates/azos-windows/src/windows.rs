@@ -140,7 +140,7 @@ pub(crate) fn title(hwnd: HWND) -> String {
     String::from_utf16_lossy(&text[..copied])
 }
 
-fn program(process: u32) -> Option<String> {
+pub(crate) fn program(process: u32) -> Option<String> {
     let mut path = vec![0u16; 32768];
     let mut length = path.len() as u32;
     // SAFETY: the handle is closed here, and `length` is the size of `path`.

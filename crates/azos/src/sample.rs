@@ -15,13 +15,14 @@ use azos_core::settings::{
     Settings, Startup,
 };
 use azos_core::status::{Battery, Network, Sound, Status};
+use azos_core::tasks::{Process, Reading};
 use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key,
 };
-use crate::{files, hiding, place, settings};
+use crate::{files, hiding, place, settings, tasks};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -426,6 +427,63 @@ pub fn click(click: Click) {
 
 pub fn close(windows: &[WindowId]) {
     println!("close: {windows:?}");
+}
+
+// The tasks: made up, and they end for real
+
+#[derive(Default)]
+pub struct Reader(u64);
+
+static GONE: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+
+impl Reader {
+    pub fn read(&mut self) -> Result<Reading, String> {
+        const SECOND: u64 = 10_000_000;
+        self.0 += 1;
+        let turn = self.0;
+        let wave = |i: u64| 20 + (turn * (i + 3) * 7) % 60;
+        let gone = GONE.lock().unwrap();
+        let processes = [
+            "chrome", "chrome", "chrome", "notepad", "code", "music", "csrss", "svchost", "svchost",
+        ];
+        Ok(Reading {
+            at: turn * SECOND,
+            cores: 8,
+            processes: (0..)
+                .zip(processes)
+                .filter(|(i, _)| !gone.contains(i))
+                .map(|(i, name)| Process {
+                    id: i,
+                    started: 1,
+                    name: format!("{name}.exe"),
+                    program: (name != "csrss").then(|| format!("/apps/{name}.exe")),
+                    busy: (1..=turn)
+                        .map(|t| (t * u64::from(i + 1) * 13 % 40) * SECOND / 50)
+                        .sum(),
+                    memory: (u64::from(9 - i) * 90) << 20,
+                })
+                .collect(),
+            idle: (1..=turn).map(|t| (30 + t * 17 % 60) * 8 * SECOND / 100).sum(),
+            memory: 16 << 30,
+            memory_free: (10 << 30) - wave(2) * (20 << 20),
+            received: (1..=turn).map(|t| (t * 31 % 50) * 90_000).sum(),
+            sent: (1..=turn).map(|t| (t * 17 % 50) * 30_000).sum(),
+        })
+    }
+}
+
+pub fn program_title(program: &str) -> Option<String> {
+    program.contains("chrome").then(|| "Google Chrome".into())
+}
+
+pub fn end_processes(processes: Vec<(u32, i64)>) {
+    println!("end: {processes:?}");
+    // As Windows with a program of the system.
+    if processes.iter().any(|(id, _)| *id >= 6) {
+        return tasks::ended(Err("Access is denied.".into()));
+    }
+    GONE.lock().unwrap().extend(processes.iter().map(|(id, _)| id));
+    tasks::ended(Ok(()));
 }
 
 // The files: the real ones of the folder in `HOME`

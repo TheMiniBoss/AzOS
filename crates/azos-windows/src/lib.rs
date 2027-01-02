@@ -18,6 +18,7 @@ pub mod shortcuts;
 pub mod status;
 pub mod system;
 pub mod taskbar;
+pub mod tasks;
 mod thread;
 pub mod update;
 pub mod windows;
