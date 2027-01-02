@@ -16,7 +16,7 @@ use windows::Win32::System::DataExchange::{
     SetClipboardData,
 };
 use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock};
-use windows::Win32::System::Ole::{CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_MOVE};
+use windows::Win32::System::Ole::{CF_DIB, CF_HDROP, DROPEFFECT_COPY, DROPEFFECT_MOVE};
 use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
 use windows::Win32::UI::Shell::{
     DROPFILES, DragQueryFileW, FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_RENAMEONCOLLISION,
@@ -265,6 +265,18 @@ pub fn copy(files: &[PathBuf], cut: bool, owner: isize) -> Result<()> {
     unsafe { EmptyClipboard() }?;
     clipboard.set(u32::from(CF_HDROP.0), &bytes)?;
     clipboard.set(effect_format(), &effect.0.to_ne_bytes())
+}
+
+/// Puts a picture on the clipboard for a window of ours, as a bitmap and as a PNG.
+pub(crate) fn copy_picture(bitmap: &[u8], png: &[u8], owner: isize) -> Result<()> {
+    let clipboard = Clipboard::open(Some(owner))?;
+    // SAFETY: the clipboard is open, and the name is a constant text.
+    let format = unsafe {
+        EmptyClipboard()?;
+        RegisterClipboardFormatW(w!("PNG"))
+    };
+    clipboard.set(u32::from(CF_DIB.0), bitmap)?;
+    clipboard.set(format, png)
 }
 
 /// The files on the clipboard, and whether they are cut.

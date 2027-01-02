@@ -1,13 +1,17 @@
 //! What AzOS knows and decides. No call to Windows here: this crate builds and is tested on any system.
 
+pub mod alarms;
 pub mod apps;
 pub mod buttons;
+pub mod calculator;
+pub mod capture;
 pub mod clock;
 pub mod dock;
 pub mod edge;
 pub mod files;
 pub mod hiding;
 pub mod media;
+pub mod notes;
 pub mod notifications;
 pub mod overview;
 pub mod photos;

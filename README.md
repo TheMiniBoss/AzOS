@@ -96,6 +96,33 @@ the others of its folder. The wheel, a pinch or a double click zooms where the p
 arrow keys go to the next one, Delete sends it to the recycle bin and Escape goes back to all of them. It reads what Windows
 can read, and the other programs stay in "Open with…". A GIF shows its first image only. Turning a picture waits for Veka.
 
+## Notes
+
+**Notes**, in the start panel, writes plain texts, each in its tab. Files opens its texts there (`.txt`, `.log`, `.md`, `.ini`,
+`.nfo`) up to 1 MB, and so does a file dropped on the window. A file keeps its encoding and its line ends, and Notes asks before
+it writes over what another program changed. Nothing has to be saved before leaving: the tabs come back as they were, even
+after a power cut. Ctrl+N, O, S, Shift+S and W do what they do everywhere, Ctrl+Tab goes to the next tab, and Ctrl with +, -
+and 0 changes the size of the letters. Find and Replace wait for Veka.
+
+## Calculator
+
+**Calculator**, in the start panel, reads a calculation as it is written, such as `2(3+4)×10%`, with the keyboard or its keys,
+and shows the result as it goes. Fractions stay exact: 0.1 + 0.2 - 0.3 is 0. A point or a comma makes the decimals, `50+10%` is
+55, and a click on a calculation above takes its result.
+
+## Screenshot
+
+PrintScreen, or **Screenshot** in the start panel, stops the screen that the pointer is on: a drag takes a part of it, a click
+takes a window, Enter takes the whole screen and Esc leaves. The picture goes to the clipboard and to `Pictures\Screenshots`,
+and it shows for a moment in the corner, where a click opens it in Photos. PrintScreen no longer opens the Snipping
+Tool of Windows while AzOS runs. Over an app run as administrator, Ctrl+PrintScreen does the same.
+
+## Clock
+
+**Clock**, in the start panel, has alarms, on the days that you choose or once, a timer, and a stopwatch with its laps. They go
+on with its window closed, and when AzOS starts again. What rings shows under the bar, with the alarm sound of Windows: an alarm
+can ring again in 10 minutes. Nothing rings while the computer sleeps, but an alarm still does up to 10 minutes late.
+
 ## Buttons of the windows (beta)
 
 The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their

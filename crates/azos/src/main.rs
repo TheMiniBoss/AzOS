@@ -2,11 +2,15 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alarms;
 mod buttons;
+mod calculator;
 mod calendar;
+mod capture;
 mod desktop;
 mod files;
 mod hiding;
+mod notes;
 mod notices;
 mod overview;
 mod photos;
@@ -81,7 +85,8 @@ fn main() {
     let live = screens().iter().any(system::is_live);
 
     let app = settings::declare(buttons::declare(app, &others), &others);
-    let app = photos::declare(tasks::declare(files::declare(app)))
+    let app = notes::declare(photos::declare(tasks::declare(files::declare(app))));
+    let app = calculator::declare(app)
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -107,6 +112,10 @@ fn main() {
                     files::start(&started);
                     tasks::start(&started);
                     photos::start(&started);
+                    notes::start(&started);
+                    calculator::start(&started);
+                    capture::start(&started);
+                    alarms::start(&started);
                 })
             },
         )
@@ -133,8 +142,12 @@ fn main() {
             move || views::previews(previews.clone()),
         )
         .on_screens_change(place::update);
+    // After the bar and the Dock: the first window counts more than the others.
     let result = (1..place::MOST)
-        .fold(app, |app, rank| on_screen(app, &others, rank))
+        .fold(
+            capture::declare(alarms::declare(app, shell), shell),
+            |app, rank| on_screen(app, &others, rank),
+        )
         .run();
     system::stop();
     if let Err(e) = result {

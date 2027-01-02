@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{FILES, Icon, PHOTOS, SETTINGS, TASKS, with_ours};
+use azos_core::apps::{CALCULATOR, CLOCK, FILES, Icon, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
@@ -29,7 +29,7 @@ use azos_windows::edge::{self, Reserved};
 use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
-use azos_windows::winkey::{self, WinKey};
+use azos_windows::winkey::{self, PrintKey, WinKey};
 use azos_windows::{apps, clock, media, notifications, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
@@ -40,7 +40,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{files, hiding, notices, photos, settings, tasks};
+use crate::{alarms, calculator, capture, files, hiding, notes, notices, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -57,6 +57,7 @@ struct Running {
     _windows: Option<windows::Watcher>,
     _status: Option<status::Watcher>,
     _shortcuts: Option<Shortcuts>,
+    _print_key: Option<PrintKey>,
     win_key: Option<WinKey>,
     buttons: Option<Overlay>,
     notices: Option<mpsc::Sender<Ask>>,
@@ -125,6 +126,7 @@ pub fn start(desktop: &Shared<Desktop>) {
         r._windows = told("the windows", windows);
         r._status = told("the status", status);
         r._shortcuts = shortcuts;
+        r._print_key = told("PrintScreen", PrintKey::new());
     });
 
     let remote = desktop.remote();
@@ -149,7 +151,8 @@ pub fn start(desktop: &Shared<Desktop>) {
             // Windows counts its place again now and then.
             place::all().iter().for_each(|place| free_edge(&place.screen));
             // A video or a game takes the whole screen: the bar and the Dock leave it.
-            let now = windows::fullscreen();
+            // The one of the screenshots is ours, and stays a moment.
+            let now = windows::fullscreen().filter(|_| !windows::ours_in_front(&[]));
             if covered != now {
                 covered = now;
                 run_on_main_thread(move || {
@@ -168,30 +171,33 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
         .ok()
 }
 
-/// Ctrl+Alt+Space and the Windows key open and close the start panel, Ctrl+Alt+W all the windows.
+/// Ctrl+Alt+Space and the Windows key open and close the start panel, Ctrl+Alt+W all the windows, and PrintScreen takes
+/// the screen. Over an app run as administrator, PrintScreen stays with Windows, and Ctrl+PrintScreen does not.
 fn shortcut() -> Option<Shortcuts> {
-    const KEYS: [&str; 2] = ["Ctrl+Alt+Space", "Ctrl+Alt+W"];
-    let [start, all] = KEYS.map(|keys| keys.parse().expect("a valid shortcut"));
-    let held = Shortcuts::new(vec![start, all, winkey::ALONE], |pressed| {
-        let panel = if pressed == 1 {
-            Panel::Overview
-        } else {
-            Panel::Start
+    const KEYS: [&str; 3] = ["Ctrl+Alt+Space", "Ctrl+Alt+W", "Ctrl+PrintScreen"];
+    let [start, all, shot] = KEYS.map(|keys| keys.parse().expect("a valid shortcut"));
+    let held = Shortcuts::new(vec![start, all, shot, winkey::PRINT, winkey::ALONE], |pressed| {
+        let panel = match pressed {
+            1 => Panel::Overview,
+            2 | 3 => return capture::take(Duration::ZERO),
+            _ => Panel::Start,
         };
-        on_main(move |desktop| {
-            // On the screen in use.
-            let pointed = windows::pointed();
-            let on = place::all()
-                .iter()
-                .position(|p| Some(whole(&p.screen)) == pointed);
-            toggle(desktop, panel, on.unwrap_or(0));
-        });
+        on_main(move |desktop| toggle(desktop, panel, pointed()));
     });
     let (held, given) = told("the shortcuts", held)?;
     for (keys, _) in KEYS.iter().zip(given).filter(|(_, given)| given.is_err()) {
         eprintln!("AzOS: another app already has {keys}");
     }
     Some(held)
+}
+
+/// The rank of the screen in use.
+pub fn pointed() -> usize {
+    let pointed = windows::pointed();
+    let on = place::all()
+        .iter()
+        .position(|p| Some(whole(&p.screen)) == pointed);
+    on.unwrap_or(0)
 }
 
 /// The installed apps, then their icons, those of the open windows first.
@@ -622,11 +628,14 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 4] = [
+const OUR_APPS: [(&str, &str); 7] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
+    (notes::WINDOW, NOTES),
+    (calculator::WINDOW, CALCULATOR),
+    (alarms::WINDOW, CLOCK),
 ];
 
 /// The apps of AzOS are windows of one program: each has its own place in the Dock.
@@ -653,6 +662,9 @@ pub fn read_folder(path: &Path) -> Result<Vec<Entry>, String> {
     azos_windows::files::read(path).map_err(|e| azos_windows::files::why(&e))
 }
 
+/// What Windows says of an error.
+pub use azos_windows::files::why;
+
 pub fn file_picture(path: &Path) -> Option<Icon> {
     apps::file_picture(&path.display().to_string(), ICON).ok()
 }
@@ -678,7 +690,8 @@ pub fn reveal(path: PathBuf) {
     for_files(move || azos_windows::files::reveal(&path).map_err(|e| e.to_string()));
 }
 
-fn owner(window: &str) -> Option<isize> {
+/// What Windows calls a window of ours. Only the main thread knows.
+pub fn owner(window: &str) -> Option<isize> {
     match veka::window_handle(window) {
         Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
         _ => None,
@@ -711,6 +724,38 @@ pub fn forget_files() {
 pub fn read_picture(path: &Path) -> Result<(Icon, (u32, u32)), String> {
     azos_windows::photos::read(path).map_err(|e| e.message())
 }
+
+// The screenshots
+
+/// A screen as it is now, and its windows, the front one first.
+pub fn still(screen: &Screen) -> Option<(Icon, Vec<Area>)> {
+    told("the screen", azos_windows::capture::screen(whole(screen)))
+}
+
+/// Puts a picture on the clipboard, and in the folder where Windows keeps its own.
+pub fn keep_still(picture: &Icon, owner: Option<isize>) -> Result<PathBuf, String> {
+    let [_, _, _, _, pictures, ..] = places();
+    let folder = pictures
+        .ok_or("Windows has no Pictures folder")?
+        .join("Screenshots");
+    std::fs::create_dir_all(&folder).map_err(|e| why(&e))?;
+    let name = azos_core::capture::name(&clock::now());
+    let path = (1..)
+        .map(|n| match n {
+            1 => folder.join(format!("{name}.png")),
+            n => folder.join(format!("{name} ({n}).png")),
+        })
+        .find(|path| !path.exists())
+        .expect("there is always a next number");
+    azos_windows::capture::save(picture, &path).map_err(|e| e.message())?;
+    let png = std::fs::read(&path).map_err(|e| why(&e))?;
+    let owner = owner.ok_or("Kept in Pictures, but not copied")?;
+    azos_windows::capture::copy(picture, &png, owner)
+        .map_err(|e| format!("Kept in Pictures, but not copied: {}", e.message()))?;
+    Ok(path)
+}
+
+pub use azos_windows::clock::{now as clock, ring};
 
 // The tasks
 
