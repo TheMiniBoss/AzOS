@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
 
 use azos_core::apps::{
-    CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PAINT, PHOTOS, SETTINGS, TASKS, with_ours,
+    CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PAINT, PHOTOS, SETTINGS, TASKS, TERMINAL, with_ours,
 };
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
@@ -44,6 +44,7 @@ use crate::desktop::{
 use crate::place::{self, Place};
 use crate::{
     alarms, calculator, capture, files, hiding, music, notes, notices, paint, photos, settings, tasks,
+    terminal,
 };
 
 const ICON: u32 = 128;
@@ -632,13 +633,14 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 9] = [
+const OUR_APPS: [(&str, &str); 10] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
     (music::WINDOW, MUSIC),
     (paint::WINDOW, PAINT),
+    (terminal::WINDOW, TERMINAL),
     (notes::WINDOW, NOTES),
     (calculator::WINDOW, CALCULATOR),
     (alarms::WINDOW, CLOCK),
@@ -907,4 +909,39 @@ pub fn close(windows: &[WindowId]) {
 fn launch(app: String) {
     // Some apps take seconds to answer.
     thread::spawn(move || told("the app", apps::launch(&app)));
+}
+
+pub struct Shell {
+    pub name: &'static str,
+    pub program: String,
+    pub arguments: Vec<String>,
+    pub variables: Vec<(String, String)>,
+}
+
+/// The command lines of this computer. The first one is that of a new tab.
+pub fn shells() -> Vec<Shell> {
+    let folder = |variable: &str| std::env::var_os(variable).map(PathBuf::from);
+    let shell = |name, program: PathBuf, arguments: &[&str]| {
+        program.exists().then(|| Shell {
+            name,
+            // Without quotes, Windows would look for a program at each space.
+            program: format!("\"{}\"", program.display()),
+            arguments: arguments.iter().map(|&a| a.into()).collect(),
+            variables: Vec::new(),
+        })
+    };
+    let system = folder("SystemRoot").map(|f| f.join("System32"));
+    let newest = folder("ProgramFiles").map(|f| f.join(r"PowerShell\7\pwsh.exe"));
+    let old = system
+        .as_ref()
+        .map(|f| f.join(r"WindowsPowerShell\v1.0\powershell.exe"));
+    let prompt = system.map(|f| f.join("cmd.exe"));
+    [
+        newest.and_then(|p| shell("PowerShell", p, &["-NoLogo"])),
+        old.and_then(|p| shell("Windows PowerShell", p, &["-NoLogo"])),
+        prompt.and_then(|p| shell("Command Prompt", p, &[])),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }

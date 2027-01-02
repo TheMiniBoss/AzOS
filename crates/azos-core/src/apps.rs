@@ -8,6 +8,7 @@ const WINDOWS_SETTINGS: &str =
 const WINDOWS_CALCULATOR: &str = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
 const WINDOWS_CLOCK: &str = "Microsoft.WindowsAlarms_8wekyb3d8bbwe!App";
 const WINDOWS_PAINT: &str = "Microsoft.Paint_8wekyb3d8bbwe!App";
+const WINDOWS_TERMINAL: &str = "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App";
 const WINDOWS_PHOTOS: &str = "Microsoft.Windows.Photos_8wekyb3d8bbwe!App";
 /// The File Explorer of Windows.
 const EXPLORER: &str = "Microsoft.Windows.Explorer";
@@ -17,6 +18,7 @@ pub const FILES: &str = "AzOS.Files";
 pub const TASKS: &str = "AzOS.Tasks";
 pub const NOTES: &str = "AzOS.Notes";
 pub const MUSIC: &str = "AzOS.Music";
+pub const TERMINAL: &str = "AzOS.Terminal";
 pub const PAINT: &str = "AzOS.Paint";
 pub const CALCULATOR: &str = "AzOS.Calculator";
 pub const CLOCK: &str = "AzOS.Clock";
@@ -47,13 +49,14 @@ pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
 /// Adds the apps of AzOS, which are windows of `program`, and calls those of Windows that they replace by their full
 /// name.
 pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
-    const OURS: [(&str, &str); 10] = [
+    const OURS: [(&str, &str); 11] = [
         (SETTINGS, "Settings"),
         (FILES, "Files"),
         (TASKS, "Tasks"),
         (PHOTOS, "Photos"),
         (MUSIC, "Music"),
         (PAINT, "Paint"),
+        (TERMINAL, "Terminal"),
         (NOTES, "Notes"),
         (CALCULATOR, "Calculator"),
         (SCREENSHOT, "Screenshot"),
@@ -64,6 +67,7 @@ pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
             WINDOWS_SETTINGS,
             WINDOWS_PHOTOS,
             WINDOWS_PAINT,
+            WINDOWS_TERMINAL,
             WINDOWS_CALCULATOR,
             WINDOWS_CLOCK,
         ]

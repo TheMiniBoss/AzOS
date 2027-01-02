@@ -103,6 +103,14 @@ picture there with "Draw on it". Save writes a PNG, and never writes over a pict
 what they do everywhere, and Undo also brings back what was there before a new or an opened picture. The drawing comes back as it
 was after a restart. Choosing a part, writing text and zooming are not there yet.
 
+## Terminal
+
+**Terminal**, in the start panel, runs PowerShell and the Command Prompt, each in its tab. Ctrl+Shift+T opens a tab, Ctrl+Shift+W
+closes it, Ctrl+Tab goes to the next one, and Ctrl with +, - and 0 changes the size of the letters. Ctrl+C copies when something is
+selected and stops the program otherwise, Ctrl+V pastes, and a right click does one or the other. A double click takes a word, a
+triple click a line. Shift with Page Up and Page Down, or the wheel, goes back up to 10,000 lines. Closing the window ends what
+runs in it. The mouse inside programs, and being the terminal that Windows opens by itself, are not there yet.
+
 ## Music
 
 **Music**, in the start panel, plays the songs of the Music folder, by song or by album, with what their files say of them and

@@ -24,6 +24,7 @@ mod settings;
 #[cfg_attr(not(windows), path = "sample.rs")]
 mod system;
 mod tasks;
+mod terminal;
 mod theme;
 mod views;
 
@@ -88,7 +89,7 @@ fn main() {
 
     let app = settings::declare(buttons::declare(app, &others), &others);
     let app = notes::declare(photos::declare(tasks::declare(files::declare(app))));
-    let app = calculator::declare(music::declare(paint::declare(app)))
+    let app = calculator::declare(music::declare(paint::declare(terminal::declare(app))))
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -116,6 +117,7 @@ fn main() {
                     photos::start(&started);
                     music::start(&started);
                     paint::start(&started);
+                    terminal::start(&started);
                     notes::start(&started);
                     calculator::start(&started);
                     capture::start(&started);
