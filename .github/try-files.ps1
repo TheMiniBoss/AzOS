@@ -78,12 +78,14 @@ Click 410 145
 Type-Keys '{F2}'
 Type-Keys '^a'
 Type-Keys 'list.txt'
+# The runner draws slowly.
+Start-Sleep 3
 Save-Screen 'azos-files-rename.png'
 Type-Keys '{ENTER}'
 Check 'renamed' ((Test-Path "$videos/list.txt") -and -not (Test-Path "$videos/todo.txt"))
 
 Type-Keys '^c'
-Check 'copied for the other apps' ((Get-Clipboard -Format FileDropList).Name -contains 'list.txt')
+Check 'copied for the other apps' ([System.Windows.Forms.Clipboard]::GetFileDropList() -contains "$videos\list.txt")
 
 Move-To 410 145
 Button 2
@@ -93,7 +95,9 @@ Button 4
 Start-Sleep 3
 Check 'moved by a drag' ((Test-Path "$videos/Box/list.txt") -and -not (Test-Path "$videos/list.txt"))
 
-Set-Clipboard -Path (Resolve-Path 'target/pasted.txt')
+$other = New-Object System.Collections.Specialized.StringCollection
+$other.Add((Resolve-Path 'target/pasted.txt').Path) | Out-Null
+[System.Windows.Forms.Clipboard]::SetFileDropList($other)
 Click 285 145 2
 Type-Keys '^v'
 Start-Sleep 2
@@ -109,7 +113,7 @@ Start-Sleep 2
 Check 'recycled' (-not (Get-ChildItem "$videos/Box"))
 $bin = (New-Object -ComObject Shell.Application).NameSpace(10).Items() | ForEach-Object { $_.Name }
 Write-Host "In the bin: $bin"
-Check 'in the bin' (($bin -match 'list').Count -gt 0)
+Check 'in the bin' (@(@($bin) -match 'list').Count -gt 0)
 Save-Screen 'azos-files-empty.png'
 
 Get-Content $log
