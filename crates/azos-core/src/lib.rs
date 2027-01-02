@@ -13,6 +13,7 @@ pub mod hiding;
 pub mod media;
 pub mod music;
 pub mod notes;
+pub mod notifications;
 pub mod overview;
 pub mod photos;
 pub mod rescue;

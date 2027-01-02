@@ -1,6 +1,7 @@
 //! What the apps play, as Windows knows it: read it, follow it, ask for the next one.
 
-use std::sync::mpsc;
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use azos_core::apps::Icon;
 use azos_core::media::{Can, Media, Order};
@@ -21,6 +22,7 @@ use windows::core::{Error, Result};
 
 use crate::com::Com;
 
+const EVERY: Duration = Duration::from_secs(2);
 /// The side of a cover, in pixels.
 const COVER: u32 = 128;
 /// No cover is as heavy.
@@ -57,13 +59,17 @@ fn media(session: &Session) -> Result<Media> {
         title: about.Title()?.to_string(),
         artist: about.Artist().unwrap_or_default().to_string(),
         cover: about.Thumbnail().and_then(|picture| cover(&picture)).ok(),
-        playing: state.PlaybackStatus()? == Playback::Playing,
+        playing: playing(session)?,
         can: Can {
             previous: controls.IsPreviousEnabled().unwrap_or(false),
             toggle: controls.IsPlayPauseToggleEnabled().unwrap_or(false),
             next: controls.IsNextEnabled().unwrap_or(false),
         },
     })
+}
+
+fn playing(session: &Session) -> Result<bool> {
+    Ok(session.GetPlaybackInfo()?.PlaybackStatus()? == Playback::Playing)
 }
 
 /// The middle of the picture, small.
@@ -151,8 +157,19 @@ fn watch(on_change: &mut impl FnMut(Option<Media>)) -> Result<()> {
             on_change(now.clone());
             last = Some(now);
         }
-        let Ok(first) = wakes.recv() else {
-            return Ok(());
+        let first = loop {
+            match wakes.recv_timeout(EVERY) {
+                Ok(wake) => break wake,
+                // Some apps change a moment after they say so, and say it once.
+                Err(RecvTimeoutError::Timeout) => {
+                    let playing = followed.as_ref().and_then(|f| playing(&f.session).ok());
+                    let told = last.as_ref().and_then(Option::as_ref).map(|m: &Media| m.playing);
+                    if playing != told {
+                        break Wake::Other;
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            }
         };
         // A new title sends many at once: one read answers them all.
         if std::iter::once(first)

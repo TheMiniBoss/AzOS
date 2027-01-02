@@ -18,6 +18,7 @@ use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
 use azos_core::hiding::{Band, Hiding};
 use azos_core::media::Order;
+use azos_core::notifications::Ask;
 use azos_core::settings::Change;
 use azos_core::tasks::Reading;
 use azos_core::update;
@@ -29,7 +30,7 @@ use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
 use azos_windows::winkey::{self, PrintKey, WinKey};
-use azos_windows::{apps, clock, media, status, taskbar, windows};
+use azos_windows::{apps, clock, media, notifications, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
@@ -39,7 +40,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{alarms, calculator, capture, files, hiding, music, notes, photos, settings, tasks};
+use crate::{alarms, calculator, capture, files, hiding, music, notes, notices, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -59,6 +60,7 @@ struct Running {
     _print_key: Option<PrintKey>,
     win_key: Option<WinKey>,
     buttons: Option<Overlay>,
+    notices: Option<mpsc::Sender<Ask>>,
 }
 
 thread_local! {
@@ -114,6 +116,8 @@ pub fn start(desktop: &Shared<Desktop>) {
     let remote = desktop.remote();
     let status = status::Watcher::new(move |now| remote.update(move |d| d.status = Some(now)));
     media::follow(|now| on_main(move |desktop| play(desktop, now)));
+    let asks = notifications::follow(|now| on_main(move |desktop| notices::told(desktop, now)));
+    RUNNING.with_borrow_mut(|r| r.notices = Some(asks));
     let shortcuts = shortcut();
     let uses_win_key = saved_win_key();
     desktop.update(|d| d.win_key = uses_win_key);
@@ -785,6 +789,11 @@ pub fn end_processes(processes: Vec<(u32, i64)>) {
 /// Opens a page of the Settings of Windows.
 pub fn open_page(page: &'static str) {
     thread::spawn(move || told("the Settings of Windows", azos_windows::settings::open_page(page)));
+}
+
+/// What the user wants of the notifications.
+pub fn ask_notices(ask: Ask) {
+    RUNNING.with_borrow(|r| r.notices.as_ref().map(|notes| notes.send(ask)));
 }
 
 /// Whether AzOS quits for its update.

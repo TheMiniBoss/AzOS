@@ -13,6 +13,7 @@ pub mod edge;
 pub mod files;
 pub mod media;
 pub mod music;
+pub mod notifications;
 pub mod photos;
 pub mod preview;
 pub mod rescue;

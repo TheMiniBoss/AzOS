@@ -38,7 +38,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Open-It($name, $x, $y) {
     $ui = [System.Windows.Automation.AutomationElement]
     $it = $null
-    foreach ($window in 'AzOS bar', 'AzOS Dock', 'AzOS quick settings') {
+    foreach ($window in 'AzOS bar', 'AzOS Dock', 'AzOS quick settings', 'AzOS calendar') {
         try {
             $top = $ui::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $window))
             $found = if ($top) { $top.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)) }
@@ -261,14 +261,45 @@ $out = $of -ne (Get-Process azos).Id
 # A browser plays: the quick settings show it, and pause it.
 Start-Process msedge "$browser\media --autoplay-policy=no-user-gesture-required $((Resolve-Path .github/media.html).Path)"
 Start-Sleep 15
-target/release/azos-probe.exe media
+$plays = [string](target/release/azos-probe.exe media)
 Open-It 'Quick settings' ($size.Width - 152) 14
 Start-Sleep 3
 Save-Screen 'azos-media.png'
 Open-It 'Pause' ($size.Width - 90) 250
 Start-Sleep 3
-target/release/azos-probe.exe media
+$paused = [string](target/release/azos-probe.exe media)
 Save-Screen 'azos-paused.png'
+Write-Host "Media: $plays then $paused"
+# An app tells something: first Windows keeps it for itself, then the user of this machine allows AzOS to read it.
+$not_yet = [string](target/release/azos-probe.exe notes)
+$allow = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener'
+foreach ($key in $allow, "$allow\NonPackaged") { New-Item $key -Force | Out-Null; Set-ItemProperty $key Value Allow }
+@'
+[void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+[void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+$from = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe')
+foreach ($title in 'First note', 'Second note') {
+    $toast = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $toast.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>From a try of AzOS</text></binding></visual></toast>")
+    $from.Show((New-Object Windows.UI.Notifications.ToastNotification $toast))
+}
+'@ | Set-Content target/note.ps1
+powershell -File target/note.ps1
+Start-Sleep 12
+$told = [string[]](target/release/azos-probe.exe notes)
+Save-Screen 'azos-dot.png'
+Open-It 'Calendar' ($size.Width - 60) 14
+Start-Sleep 3
+Save-Screen 'azos-notes.png'
+Open-It 'Remove' ($size.Width - 40) 430
+Start-Sleep 5
+$less = [string[]](target/release/azos-probe.exe notes)
+Save-Screen 'azos-removed.png'
+Open-It 'Clear all' ($size.Width - 50) 390
+Start-Sleep 5
+$none = [string[]](target/release/azos-probe.exe notes)
+Press-Keys 0x1B
+Write-Host "Notifications: first '$not_yet', then $($told.Count), $($less.Count) after one left, $($none.Count) at the end: $told"
 Write-Host "All windows: one chosen: $went, opened by the bar: $opened_again, closed by a click: $out"
 Write-Host "Title bar: from $from to $to, in front: $front, let go: $loose, maximized: $wide, closed: $shut"
 Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"
@@ -383,6 +414,8 @@ if (-not ($went -and $opened_again -and $out)) { throw 'The view of all the wind
 if (-not ($away -and $came -and $gone)) { throw 'The Dock did not hide and come back' }
 if ($bottom -ne $size.Height - 1) { throw 'The Dock that hides kept its place' }
 if ($given -ne $before.Bottom) { throw 'Windows did not get the edge of the screen back' }
+if ($plays -notlike '*playing: true*' -or $paused -notlike '*playing: false*') { throw 'The quick settings did not pause what played' }
+if (-not ($told.Count -ge 2 -and $less.Count -eq $told.Count - 1 -and -not $none)) { throw 'The notifications did not come and leave' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
 if (-not $back) { throw 'The taskbar did not come back' }

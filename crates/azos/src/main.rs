@@ -12,6 +12,7 @@ mod files;
 mod hiding;
 mod music;
 mod notes;
+mod notices;
 mod overview;
 mod photos;
 mod pictures;

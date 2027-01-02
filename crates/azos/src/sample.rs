@@ -11,7 +11,8 @@ use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job, Moment};
 use azos_core::media::{Can, Media, Order};
-use azos_core::music::{Ask, Song, Told};
+use azos_core::music::{Ask as ToPlayer, Song, Told};
+use azos_core::notifications::{Ask, Note};
 use azos_core::settings::{
     Change, Computer, Devices, Display, Drive, From, Idle, Keys, Mode, Pointer, Power as Idles, Program,
     Settings, Startup,
@@ -24,7 +25,7 @@ use veka::prelude::*;
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key,
 };
-use crate::{hiding, place, settings, tasks};
+use crate::{hiding, notices, place, settings, tasks};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -108,6 +109,38 @@ pub fn start(desktop: &Shared<Desktop>) {
         },
     };
     play(desktop, Some(media));
+    notices::told(desktop, sample_notices());
+}
+
+/// As many as `AZOS_NOTICES` says; none when Windows does not allow it.
+fn sample_notices() -> Option<Vec<Note>> {
+    let count = std::env::var("AZOS_NOTICES").map_or(Some(0), |n| n.parse().ok())?;
+    let at = Clock {
+        weekday: 5,
+        day: 1,
+        month: 1,
+        year: 2027,
+        hour: 9,
+        minute: 12,
+    };
+    let note = |id: u32| {
+        let name = ["Mail", "Weather", "Spotify"][id as usize % 3];
+        let (title, text) = [
+            (
+                "Somebody wrote to you",
+                "Are we still on for lunch tomorrow? I found a place with quite a long name",
+            ),
+            ("Rain in an hour", ""),
+            ("New this week", "Your mix is ready"),
+        ][id as usize % 3];
+        Note::new(
+            id,
+            (name.into(), name.into()),
+            vec![title.into(), text.into()],
+            at,
+        )
+    };
+    Some((0..count).map(note).collect())
 }
 
 /// A round square with a simple drawing.
@@ -419,6 +452,10 @@ pub fn set_muted(muted: bool) {
     println!("mute: {muted}");
 }
 
+pub fn ask_notices(ask: Ask) {
+    println!("{ask:?}");
+}
+
 pub fn ask(order: Order) {
     println!("{order:?}");
 }
@@ -681,14 +718,14 @@ pub fn song(path: &Path) -> Song {
 }
 
 /// Plays without a sound. A file called "broken" does not play.
-pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<Ask> {
+pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<ToPlayer> {
     const STEP: u64 = 250;
     let (ask, asked) = mpsc::channel();
     std::thread::spawn(move || {
         let (mut number, mut at, mut length, mut playing) = (0, 0, 0, false);
         loop {
             match asked.recv_timeout(std::time::Duration::from_millis(STEP)) {
-                Ok(Ask::Open(to, song)) => {
+                Ok(ToPlayer::Open(to, song)) => {
                     (number, at, length, playing) = (to, 0, song.length.max(5_000), true);
                     if song.title.contains("broken") {
                         playing = false;
@@ -698,8 +735,8 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<Ask> {
                         );
                     }
                 }
-                Ok(Ask::Play(on)) => playing = on,
-                Ok(Ask::Seek(to)) => at = to.min(length),
+                Ok(ToPlayer::Play(on)) => playing = on,
+                Ok(ToPlayer::Seek(to)) => at = to.min(length),
                 Ok(ask) => println!("player: {ask:?}"),
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
                 Err(mpsc::RecvTimeoutError::Timeout) if playing => {
