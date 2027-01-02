@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alarms;
 mod buttons;
 mod calculator;
 mod calendar;
@@ -113,6 +114,7 @@ fn main() {
                     notes::start(&started);
                     calculator::start(&started);
                     capture::start(&started);
+                    alarms::start(&started);
                 })
             },
         )
@@ -141,9 +143,10 @@ fn main() {
         .on_screens_change(place::update);
     // After the bar and the Dock: the first window counts more than the others.
     let result = (1..place::MOST)
-        .fold(capture::declare(app, shell), |app, rank| {
-            on_screen(app, &others, rank)
-        })
+        .fold(
+            capture::declare(alarms::declare(app, shell), shell),
+            |app, rank| on_screen(app, &others, rank),
+        )
         .run();
     system::stop();
     if let Err(e) = result {

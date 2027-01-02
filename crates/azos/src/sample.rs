@@ -559,6 +559,23 @@ pub fn read_picture(path: &Path) -> Result<(Icon, (u32, u32)), String> {
     Ok((icon, (read.width, read.height)))
 }
 
+/// The time of the computer, but not its date.
+pub fn clock() -> Clock {
+    let passed = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap_or_default();
+    let minutes = passed.as_secs() / 60;
+    Clock {
+        // The first day was a Thursday.
+        weekday: ((minutes / 1440 + 4) % 7) as u16,
+        hour: (minutes / 60 % 24) as u16,
+        minute: (minutes % 60) as u16,
+        ..Clock::default()
+    }
+}
+
+pub fn ring(on: bool) {
+    println!("ring: {on}");
+}
+
 pub fn pointed() -> usize {
     0
 }
