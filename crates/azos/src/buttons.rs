@@ -131,12 +131,19 @@ fn bar(buttons: &Buttons, title: &str, parts: Vec<Element>) -> Element {
         .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY))
         .background_shape(color(buttons), Shape::Rectangle)
         .content_shape(Shape::Rectangle)
-        .gesture(DragGesture::new().minimum_distance(0.0).on_changed(move |drag| {
-            // The press alone: a mouse that stays there can move too, which would pass for a double click.
-            if drag.time == 0.0 {
-                system::grab(window);
-            }
-        }))
+        .gesture(
+            DragGesture::new()
+                .minimum_distance(0.0)
+                .on_changed(move |drag| {
+                    // A mouse can move and stay there: the time tells the press.
+                    if drag.time == 0.0 {
+                        system::press(window);
+                    } else {
+                        system::drag(window);
+                    }
+                })
+                .on_ended(move |_| system::let_go(window)),
+        )
         .on_right_click(move |_| system::menu(window));
     let drawn = name.overlay(HStack![spacing: 0.0; stack(Axis::Horizontal, 0.0, parts), Spacer()]);
     let width = Flex::new().min(buttons.width).max(buttons.width);

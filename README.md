@@ -66,8 +66,9 @@ window where its buttons are, as Windows does under the pointer, and keeps a sma
 AzOS, the buttons of the app are there again.
 
 Where Windows draws the title bar, they can also go **on the left, with the title centered**, from the same menu. AzOS
-then draws the whole bar, and hands the presses on it to the window: it moves, snaps and maximizes as before. A browser
-or another app with its own bar keeps the buttons on its right, where nothing else is.
+then draws the whole bar: a drag moves the window, a double click maximizes it and a right click opens its menu. Where
+Windows does not let the window follow the pointer by itself, AzOS moves it, without the snap to the edges: Win and the
+arrows still do it. A browser or another app with its own bar keeps the buttons on its right, where nothing else is.
 
 Some apps do not say where their buttons are: these keep them, like the apps that run as administrator and the old ones
 that Windows enlarges. Resting on Maximize does not open the layouts of Windows; Win+Z does. `azos-probe buttons` tells
