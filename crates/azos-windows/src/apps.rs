@@ -12,8 +12,8 @@ use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory,
     KF_FLAG_DEFAULT, SEE_MASK_FLAG_NO_UI, SHCreateItemFromParsingName, SHELLEXECUTEINFOW,
-    SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF_ICONONLY,
-    ShellExecuteExW,
+    SHGetKnownFolderItem, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, SIIGBF, SIIGBF_ICONONLY,
+    SIIGBF_RESIZETOFIT, ShellExecuteExW,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{Error, GUID, HSTRING, Interface, PCWSTR, PWSTR, Result};
@@ -69,7 +69,7 @@ fn name(item: &IShellItem, kind: SIGDN) -> Result<String> {
 }
 
 /// Copies a text the shell allocated for us, and frees it.
-fn take(text: PWSTR) -> Result<String> {
+pub(crate) fn take(text: PWSTR) -> Result<String> {
     // SAFETY: `text` ends with a zero, belongs to us and is not used after.
     unsafe {
         let copy = text.to_string();
@@ -102,15 +102,20 @@ pub fn launch(id: &str) -> Result<()> {
 
 /// The icon of an app, `size` pixels wide and high.
 pub fn app_icon(id: &str, size: u32) -> Result<Icon> {
-    icon(&path_of(id), size)
+    icon(&path_of(id), size, SIIGBF_ICONONLY)
 }
 
 /// The icon of a program that is not in the Start menu, by its path.
 pub fn program_icon(path: &str, size: u32) -> Result<Icon> {
-    icon(&HSTRING::from(path), size)
+    icon(&HSTRING::from(path), size, SIIGBF_ICONONLY)
 }
 
-fn icon(path: &HSTRING, size: u32) -> Result<Icon> {
+/// What a file looks like: its picture if it has one, or else its icon. No more than `size` pixels wide and high.
+pub fn file_picture(path: &str, size: u32) -> Result<Icon> {
+    icon(&HSTRING::from(path), size, SIIGBF_RESIZETOFIT)
+}
+
+fn icon(path: &HSTRING, size: u32, how: SIIGBF) -> Result<Icon> {
     /// A bitmap, deleted when dropped.
     struct Bitmap(HBITMAP);
     impl Drop for Bitmap {
@@ -125,7 +130,7 @@ fn icon(path: &HSTRING, size: u32) -> Result<Icon> {
     // SAFETY: COM calls on this thread; the bitmap given belongs to us.
     let bitmap = unsafe {
         let factory: IShellItemImageFactory = SHCreateItemFromParsingName(path, None)?;
-        Bitmap(factory.GetImage(SIZE { cx: side, cy: side }, SIIGBF_ICONONLY)?)
+        Bitmap(factory.GetImage(SIZE { cx: side, cy: side }, how)?)
     };
     let failed = || Error::new(E_FAIL, "the icon cannot be read");
     let mut shape = BITMAP::default();

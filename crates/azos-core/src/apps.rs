@@ -7,6 +7,7 @@ const WINDOWS_SETTINGS: &str =
     "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 /// Those of AzOS, which have no line in the Start menu of Windows.
 pub const SETTINGS: &str = "AzOS.Settings";
+pub const FILES: &str = "AzOS.Files";
 
 /// An app of the Start menu: a desktop program or a Store app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,17 +30,17 @@ pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
     apps
 }
 
-/// Adds the Settings of AzOS, which are a window of `program`, and calls those of Windows by their full name.
+/// Adds the apps of AzOS, which are windows of `program`, and calls the Settings of Windows by their full name.
 pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
     let windows = apps.iter_mut().find(|app| app.id == WINDOWS_SETTINGS);
     if let Some(app) = windows.filter(|app| !app.name.contains("Windows")) {
         app.name = format!("Windows {}", app.name);
     }
-    apps.push(App {
-        id: SETTINGS.into(),
-        name: "Settings".into(),
-        program,
-    });
+    apps.extend([(SETTINGS, "Settings"), (FILES, "Files")].map(|(id, name)| App {
+        id: id.into(),
+        name: name.into(),
+        program: program.clone(),
+    }));
     tidy(apps)
 }
 
@@ -184,8 +185,8 @@ mod tests {
             .map(|a| a.name.as_str())
             .collect();
         assert_eq!(found, ["Settings", "Windows Settings"]);
-        let ours = app_of(&apps, &window(None, Some("AzOS.exe")));
-        assert_eq!(ours.map(|a| a.id.as_str()), Some(SETTINGS));
+        let files = app_of(&apps, &window(Some(FILES), Some("AzOS.exe")));
+        assert_eq!(files.map(|a| a.id.as_str()), Some(FILES));
     }
 
     #[test]

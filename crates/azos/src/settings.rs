@@ -352,7 +352,7 @@ fn sidebar(desktop: &Shared<Desktop>, page: Page, typed: State<String>) -> Eleme
 }
 
 /// A white symbol on its color.
-fn symbol(name: &str, color: u32, side: f32) -> Element {
+pub fn symbol(name: &str, color: u32, side: f32) -> Element {
     let color = Color::hex(color);
     SystemImage(name)
         .font(Font::System {
@@ -405,13 +405,13 @@ fn form(sections: Vec<Element>) -> Element {
     Form(sections).form_style(FormStyle::Grouped)
 }
 
-fn quiet(words: impl Into<String>) -> Element {
+pub fn quiet(words: impl Into<String>) -> Element {
     Text(words.into())
         .font(Font::Footnote)
         .foreground(Token::Foreground.secondary())
 }
 
-fn note(icon: &str, words: &str) -> Element {
+pub fn note(icon: &str, words: &str) -> Element {
     HStack![spacing: Spacing::Small; SystemImage(icon), Text(words)]
         .padding(Spacing::Medium)
         .frame_flex(fill(), Flex::new())

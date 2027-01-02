@@ -441,7 +441,7 @@ fn set_power(power: Power) -> Result<()> {
 
 // The drives
 
-fn drives() -> Vec<Drive> {
+pub fn drives() -> Vec<Drive> {
     // SAFETY: no argument.
     let there = unsafe { GetLogicalDrives() };
     let letters = ('A'..='Z')
