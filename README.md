@@ -113,6 +113,12 @@ takes a window, Enter takes the whole screen and Esc leaves. The picture goes to
 and it shows for a moment in the corner, where a click opens it in Photos. PrintScreen no longer opens the Snipping
 Tool of Windows while AzOS runs. Over an app run as administrator, Ctrl+PrintScreen does the same.
 
+## Clock
+
+**Clock**, in the start panel, has alarms, on the days that you choose or once, a timer, and a stopwatch with its laps. They go
+on with its window closed, and when AzOS starts again. What rings shows under the bar, with the alarm sound of Windows: an alarm
+can ring again in 10 minutes. Nothing rings while the computer sleeps, but an alarm still does up to 10 minutes late.
+
 ## Buttons of the windows (beta)
 
 The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their

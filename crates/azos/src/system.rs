@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{CALCULATOR, FILES, Icon, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
+use azos_core::apps::{CALCULATOR, CLOCK, FILES, Icon, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
@@ -39,7 +39,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{calculator, capture, files, hiding, notes, photos, settings, tasks};
+use crate::{alarms, calculator, capture, files, hiding, notes, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -624,13 +624,14 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 6] = [
+const OUR_APPS: [(&str, &str); 7] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
     (notes::WINDOW, NOTES),
     (calculator::WINDOW, CALCULATOR),
+    (alarms::WINDOW, CLOCK),
 ];
 
 /// The apps of AzOS are windows of one program: each has its own place in the Dock.
@@ -749,6 +750,8 @@ pub fn keep_still(picture: &Icon, owner: Option<isize>) -> Result<PathBuf, Strin
         .map_err(|e| format!("Kept in Pictures, but not copied: {}", e.message()))?;
     Ok(path)
 }
+
+pub use azos_windows::clock::{now as clock, ring};
 
 // The tasks
 
