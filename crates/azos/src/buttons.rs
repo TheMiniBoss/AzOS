@@ -121,10 +121,13 @@ fn button(window: WindowId, kind: Kind, buttons: &Buttons) -> Element {
                 bottom: above,
                 ..Insets::default()
             })
-            .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY));
-        ButtonWith(content, move || action(window))
-            .button_style(ButtonStyle::Plain)
+            .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY))
+            // A button of Veka is a capsule: its corners, and the one of the screen with them, would do nothing.
+            .content_shape(Shape::Rectangle);
+        content
+            .on_tap(move || action(window))
             .on_hover(move |on| over.set(on))
+            .accessibility_add_traits(veka::ui::views::AccessibilityTraits::IS_BUTTON)
             .accessibility_label(name)
     })
 }
