@@ -63,6 +63,16 @@ at sign-in, and the programs to uninstall. A display mode goes back by itself af
 Nothing in it asks for an administrator. What it does not change yet, such as Wi-Fi, Bluetooth, the accounts or Windows
 Update, opens the right page of the Settings of Windows, which stay in the start panel as **Windows Settings**.
 
+## Files
+
+**Files**, in the start panel and the Dock, takes the place of the Explorer of Windows. It shows your folders and drives as
+pictures or as a list, searches in a folder, and opens, renames, copies, moves and recycles, with the mouse or the usual
+keys. Windows does the work itself: its progress, its questions about files with the same name and its request for an
+administrator are the ones you know, and the recycle bin gives everything back. Copy and paste work both ways with the other apps.
+
+In the list, a file opens with Enter or its menu: a double click and a drag wait for Veka. The Explorer of Windows stays in
+the start panel, and Win+E still opens it.
+
 ## Buttons of the windows (beta)
 
 The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their

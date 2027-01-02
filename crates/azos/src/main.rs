@@ -5,6 +5,7 @@
 mod buttons;
 mod calendar;
 mod desktop;
+mod files;
 mod overview;
 mod place;
 mod preview;
@@ -73,7 +74,7 @@ fn main() {
     // From the launch: the way Veka draws depends on it.
     let live = screens().iter().any(system::is_live);
 
-    let app = settings::declare(buttons::declare(app, &others), &others)
+    let app = files::declare(settings::declare(buttons::declare(app, &others), &others))
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -96,6 +97,7 @@ fn main() {
                     system::start(&started);
                     buttons::start(&started);
                     settings::start(&started);
+                    files::start(&started);
                 })
             },
         )

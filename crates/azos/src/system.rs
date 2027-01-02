@@ -10,13 +10,16 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use azos_core::apps::with_ours;
+use std::path::{Path, PathBuf};
+
+use azos_core::apps::{FILES, Icon, SETTINGS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
+use azos_core::files::{Entry, Job};
 use azos_core::media::Order;
 use azos_core::settings::Change;
 use azos_core::update;
-use azos_core::windows::{WindowChange, WindowId};
+use azos_core::windows::{Snapshot, WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
 use azos_windows::buttons::Overlay;
 use azos_windows::edge::Reserved;
@@ -34,7 +37,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::settings;
+use crate::{files, settings};
 
 const ICON: u32 = 128;
 
@@ -101,7 +104,7 @@ pub fn start(desktop: &Shared<Desktop>) {
         // Read again rather than replay the change: the two cannot drift apart.
         if let Ok(now) = windows::snapshot() {
             remote.update(move |d| {
-                d.windows.update(now);
+                d.windows.update(with_our_apps(now));
             });
         }
     });
@@ -385,18 +388,22 @@ pub fn zoom(window: WindowId) {
     let _ = told("the window", windows::zoom(window));
 }
 
-/// A click in another app, or in the Settings, closes the panel that opens now. The one it replaces may
+/// A click in another app, or in one of AzOS, closes the panel that opens now. The one it replaces may
 /// still be on screen: Veka hides and shows the windows a bit later.
 pub fn close_outside(replaced: Option<Panel>) {
     let handle = |name| match veka::window_handle(name) {
         Some(RawWindowHandle::Win32(handle)) => Some(WindowId(handle.hwnd.get())),
         _ => None,
     };
-    let others: Vec<_> = [Some(settings::WINDOW), replaced.map(Panel::window)]
-        .into_iter()
-        .flatten()
-        .filter_map(handle)
-        .collect();
+    let others: Vec<_> = [
+        Some(settings::WINDOW),
+        Some(files::WINDOW),
+        replaced.map(Panel::window),
+    ]
+    .into_iter()
+    .flatten()
+    .filter_map(handle)
+    .collect();
     static OPENED: AtomicU32 = AtomicU32::new(0);
     let this = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     thread::spawn(move || {
@@ -555,6 +562,82 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
                 Err(mpsc::RecvTimeoutError::Disconnected) => break None,
             }
         };
+    }
+}
+
+/// The apps of AzOS are windows of one program: each has its own place in the Dock.
+fn with_our_apps(mut now: Snapshot) -> Snapshot {
+    for (name, app) in [(settings::WINDOW, SETTINGS), (files::WINDOW, FILES)] {
+        let Some(RawWindowHandle::Win32(handle)) = veka::window_handle(name) else {
+            continue;
+        };
+        for window in &mut now.windows {
+            if window.id.0 == handle.hwnd.get() {
+                window.app_id = Some(app.into());
+            }
+        }
+    }
+    now
+}
+
+// The files
+
+pub use azos_windows::files::{copied as copied_files, places};
+pub use azos_windows::settings::drives;
+
+pub fn read_folder(path: &Path) -> Result<Vec<Entry>, String> {
+    azos_windows::files::read(path).map_err(|e| azos_windows::files::why(&e))
+}
+
+pub fn file_picture(path: &Path) -> Option<Icon> {
+    apps::file_picture(&path.display().to_string(), ICON).ok()
+}
+
+/// Does this on a thread of its own, and tells the window of the files when it fails.
+fn for_files(action: impl FnOnce() -> Result<(), String> + Send + 'static) {
+    thread::spawn(move || {
+        let done = action();
+        run_on_main_thread(move || files::done(done));
+    });
+}
+
+pub fn open_file(path: PathBuf) {
+    for_files(move || azos_windows::files::open(&path).map_err(|e| e.message()));
+}
+
+pub fn open_file_with(path: PathBuf) {
+    // Closing the question without an answer is an error for Windows.
+    thread::spawn(move || azos_windows::files::open_with(&path));
+}
+
+pub fn reveal(path: PathBuf) {
+    for_files(move || azos_windows::files::reveal(&path).map_err(|e| e.to_string()));
+}
+
+fn files_window() -> Option<isize> {
+    match veka::window_handle(files::WINDOW) {
+        Some(RawWindowHandle::Win32(handle)) => Some(handle.hwnd.get()),
+        _ => None,
+    }
+}
+
+pub fn work(job: Job) {
+    let owner = files_window();
+    for_files(move || {
+        let done = azos_windows::files::apply(&job, owner);
+        done.map(|_| ()).map_err(|e| e.message())
+    });
+}
+
+pub fn copy_files(paths: &[PathBuf], cut: bool) {
+    if let Some(owner) = files_window() {
+        let _ = told("the clipboard", azos_windows::files::copy(paths, cut, owner));
+    }
+}
+
+pub fn forget_files() {
+    if let Some(owner) = files_window() {
+        let _ = told("the clipboard", azos_windows::files::forget(owner));
     }
 }
 
