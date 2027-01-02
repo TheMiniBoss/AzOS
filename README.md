@@ -54,6 +54,10 @@ own title bar included. It is off until you ask for it. AzOS enters no app and c
 window where its buttons are, as Windows does under the pointer, and keeps a small window of its own over them. Without
 AzOS, the buttons of the app are there again.
 
+Where Windows draws the title bar, they can also go **on the left, with the title centered**, from the same menu. AzOS
+then draws the whole bar, and hands the presses on it to the window: it moves, snaps and maximizes as before. A browser
+or another app with its own bar keeps the buttons on its right, where nothing else is.
+
 Some apps do not say where their buttons are: these keep them, like the apps that run as administrator and the old ones
 that Windows enlarges. Resting on Maximize does not open the layouts of Windows; Win+Z does. `azos-probe buttons` tells
 what each open window answers.
