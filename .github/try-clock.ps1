@@ -45,7 +45,7 @@ function Check($what, $right) {
     if (-not $right) { $script:wrong += $what }
 }
 function Test-Ringing {
-    $window = [AzOS.Try]::FindWindow($null, 'AzOS alarm')
+    $window = [AzOS.Try]::FindWindow([NullString]::Value, 'AzOS alarm')
     $window -ne 0 -and [AzOS.Try]::IsWindowVisible($window)
 }
 function Comes($what, $seconds) {
@@ -57,7 +57,7 @@ function Comes($what, $seconds) {
 }
 function Stop-Ringing {
     $area = [AzOS.Try+RECT]::new()
-    [AzOS.Try]::GetWindowRect([AzOS.Try]::FindWindow($null, 'AzOS alarm'), [ref]$area) | Out-Null
+    [AzOS.Try]::GetWindowRect([AzOS.Try]::FindWindow([NullString]::Value, 'AzOS alarm'), [ref]$area) | Out-Null
     [AzOS.Try]::SetCursorPos(($area.right - 47), ($area.top + 101)) | Out-Null
     Start-Sleep -Milliseconds 200
     foreach ($how in 2, 4) { [AzOS.Try]::mouse_event($how, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 100 }
