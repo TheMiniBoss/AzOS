@@ -8,6 +8,7 @@ pub mod edge;
 pub mod files;
 pub mod hiding;
 pub mod media;
+pub mod notifications;
 pub mod overview;
 pub mod photos;
 pub mod rescue;

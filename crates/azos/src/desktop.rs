@@ -13,7 +13,9 @@ use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{buttons, files, hiding, overview, photos, place, preview, settings, system, tasks, theme};
+use crate::{
+    buttons, files, hiding, notes, overview, photos, place, preview, settings, system, tasks, theme,
+};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -25,6 +27,7 @@ pub struct Desktop {
     pub clock: Clock,
     /// What an app plays, and its cover.
     pub media: Option<(Media, Option<ImageData>)>,
+    pub notes: notes::Kept,
     /// The panel that is open, and on which screen.
     pub open: Option<(Panel, usize)>,
     /// The apps the user pinned; `None` until the first change.
@@ -180,6 +183,17 @@ pub fn use_win_key(desktop: &Shared<Desktop>, on: bool) {
     system::use_win_key(on);
 }
 
+/// Brings an app in front, or starts it.
+pub fn go_to(desktop: &Shared<Desktop>, app: &str) {
+    let items = desktop.with(Desktop::dock);
+    let item = items.iter().find(|i| i.app.as_deref() == Some(app));
+    match item.and_then(|i| i.windows.first()) {
+        Some(window) => system::click(Click::Activate(*window)),
+        None if app.is_empty() => {}
+        None => click(desktop, Click::Launch(app.into())),
+    }
+}
+
 /// Does what a click on an app asks.
 pub fn click(desktop: &Shared<Desktop>, click: Click) {
     match click {
@@ -216,6 +230,8 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
             d.hiding.behind = Some((rank, screen.clone()));
         }
         d.open = panel;
+        d.notes
+            .look(panel.is_some_and(|(panel, _)| panel == Panel::Calendar));
         if panel.is_some() {
             d.screen = screen;
         }
@@ -226,7 +242,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
                 Panel::Start => theme::start_frame(place.free),
                 Panel::Overview => place.free,
                 Panel::Quick => theme::corner_frame(place.free, quick_size(desktop)),
-                Panel::Calendar => theme::corner_frame(place.free, theme::CALENDAR),
+                Panel::Calendar => theme::corner_frame(place.free, notes::size(desktop)),
             };
             set_window_frame_on(panel.window(), &place.screen, frame);
         }
@@ -244,13 +260,19 @@ pub fn play(desktop: &Shared<Desktop>, mut media: Option<Media>) {
     let before = quick_size(desktop);
     let cover = media.as_mut().and_then(|m| m.cover.take()).and_then(image);
     desktop.update(|d| d.media = media.map(|m| (m, cover)));
-    // The panel makes room for it.
-    let (size, open) = (quick_size(desktop), desktop.with(|d| d.open));
-    if let Some((Panel::Quick, rank)) = open.filter(|_| size != before)
+    let size = quick_size(desktop);
+    if size != before {
+        resize(desktop, Panel::Quick, size);
+    }
+}
+
+/// A panel of the corner makes room for what comes, if it is open.
+pub fn resize(desktop: &Shared<Desktop>, panel: Panel, size: Size) {
+    if let Some((_, rank)) = desktop.with(|d| d.open).filter(|(open, _)| *open == panel)
         && let Some(place) = place::of(rank)
     {
         let frame = theme::corner_frame(place.free, size);
-        set_window_frame_on(Panel::Quick.window(), &place.screen, frame);
+        set_window_frame_on(panel.window(), &place.screen, frame);
     }
 }
 

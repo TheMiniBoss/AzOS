@@ -7,6 +7,7 @@ mod calendar;
 mod desktop;
 mod files;
 mod hiding;
+mod notes;
 mod overview;
 mod photos;
 mod pictures;

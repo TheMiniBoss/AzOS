@@ -131,14 +131,19 @@ fn quick_opener(
     opener(desktop, (Panel::Quick, rank), open, content, "Quick settings")
 }
 
-/// The clock, which opens the calendar.
+/// The clock, which opens the calendar, with a dot for what the apps told since.
 fn clock_opener(
     desktop: &Shared<Desktop>,
     rank: usize,
     clock: Element,
     open: Option<(Panel, usize)>,
 ) -> Element {
-    opener(desktop, (Panel::Calendar, rank), open, clock, "Calendar")
+    let mut parts = vec![clock];
+    if desktop.with(|d| d.notes.unseen()) {
+        parts.push(Circle().fill(Token::Tint).frame(7, 7).into_element());
+    }
+    let content = row(parts, Spacing::Small);
+    opener(desktop, (Panel::Calendar, rank), open, content, "Calendar")
 }
 
 /// What opens a panel from the corner.

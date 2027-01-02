@@ -5,8 +5,8 @@ use veka::ui::views::{FirstWeekday, KeyPressResult, stack};
 use veka::ui::{Date, Environment, Weekday};
 
 use crate::desktop::{Desktop, Panel, Under, show};
-use crate::theme;
 use crate::views::{fill, root, round};
+use crate::{notes, theme};
 
 /// As many as the longest month takes, so that the panel keeps its size.
 const WEEKS: i64 = 6;
@@ -51,9 +51,11 @@ pub fn view(desktop: Shared<Desktop>) -> Element {
         let content = VStack![alignment: Alignment::Leading, spacing: Spacing::Medium;
             head,
             theme::tile(stack(Axis::Vertical, 0.0, lines).padding(Spacing::Small)),
+            notes::view(&desktop),
         ]
         .padding(Spacing::Large)
-        .frame_flex(fill(), fill());
+        .frame_flex(fill(), fill())
+        .frame_alignment(Alignment2D::TOP_LEADING);
         let close = desktop.clone();
         let panel = theme::panel(content)
             .focusable()
