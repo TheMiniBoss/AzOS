@@ -201,8 +201,16 @@ pub fn minimize(window: WindowId) {
     println!("minimize: {window:?}");
 }
 
-pub fn grab(window: WindowId) {
-    println!("grab: {window:?}");
+pub fn press(window: WindowId) {
+    println!("press: {window:?}");
+}
+
+pub fn drag(window: WindowId) {
+    println!("drag: {window:?}");
+}
+
+pub fn let_go(window: WindowId) {
+    println!("release: {window:?}");
 }
 
 pub fn menu(window: WindowId) {

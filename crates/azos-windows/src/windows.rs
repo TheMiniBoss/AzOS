@@ -24,12 +24,14 @@ use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyS
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
-    GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetWindow, GetWindowLongW, GetWindowRect,
-    GetWindowThreadProcessId, HTCAPTION, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible,
-    IsZoomed, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SC_MAXIMIZE, SC_RESTORE,
-    SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, SetTimer, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE,
-    WM_NCLBUTTONDOWN, WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GUI_INMOVESIZE, GUITHREADINFO, GW_OWNER,
+    GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetMessageW, GetSystemMetrics, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
+    HTCAPTION, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, IsZoomed, KillTimer, MSG,
+    OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SC_MAXIMIZE, SC_MOVE, SC_RESTORE, SM_CXDRAG,
+    SM_CYDRAG, SW_MINIMIZE, SW_RESTORE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SetForegroundWindow, SetTimer, SetWindowPos, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE,
+    WM_LBUTTONUP, WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     WS_MAXIMIZEBOX,
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
@@ -282,22 +284,21 @@ pub fn zoom(window: WindowId) -> Result<()> {
     }
 }
 
-/// A press on what AzOS draws in the place of the title bar of a window: the window takes it as one on its own bar,
-/// to move, to come in front, or to be maximized by a double click. From the thread that had the press.
-pub fn grab(window: WindowId) -> Result<()> {
-    thread_local!(static LAST: Cell<Option<(Instant, WindowId, POINT)>> = const { Cell::new(None) });
+thread_local! {
+    /// The last press on a title bar, for a double click.
+    static LAST: Cell<Option<(Instant, WindowId, POINT)>> = const { Cell::new(None) };
+    /// The press that is held, and whether its window follows the pointer by itself since.
+    static HELD: Cell<Option<(WindowId, POINT, bool)>> = const { Cell::new(None) };
+}
+
+/// A press on what AzOS draws in the place of the title bar of a window: brings it in front, and a second one maximizes
+/// it. Here only, a click never reaches the window: one that is slow to take it would wait for its release, and then
+/// stick to the pointer. Then come [`drag`] and [`let_go`], from the same thread.
+pub fn press(window: WindowId) -> Result<()> {
     let hwnd = existing(window)?;
     let (now, at) = (Instant::now(), pointer()?);
-    // SAFETY: accept any window, and the message carries no pointer.
+    // SAFETY: accept any window.
     unsafe {
-        // Too late: the window would stick to the pointer.
-        if [VK_LBUTTON, VK_RBUTTON]
-            .iter()
-            .all(|key| GetAsyncKeyState(key.0.into()) >= 0)
-        {
-            return Ok(());
-        }
-        let _ = ReleaseCapture();
         let _ = SetForegroundWindow(hwnd);
         let wait = Duration::from_millis(u64::from(GetDoubleClickTime()));
         let twice = LAST.take().is_some_and(|(before, of, place)| {
@@ -305,17 +306,123 @@ pub fn grab(window: WindowId) -> Result<()> {
             of == window && near && now - before < wait
         });
         if twice {
+            HELD.set(None);
             let can = GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_MAXIMIZEBOX.0 != 0;
             return if can { zoom(window) } else { Ok(()) };
         }
-        LAST.set(Some((now, window, at)));
-        PostMessageW(
-            Some(hwnd),
-            WM_NCLBUTTONDOWN,
-            WPARAM(HTCAPTION as usize),
-            place(at),
-        )
     }
+    LAST.set(Some((now, window, at)));
+    HELD.set(Some((window, at, false)));
+    Ok(())
+}
+
+/// The pointer moves since [`press`]: once it is far enough, the window follows it by itself, with the snaps of Windows.
+pub fn drag(window: WindowId) -> Result<()> {
+    let Some((_, from, false)) = HELD.get().filter(|(of, ..)| *of == window) else {
+        return Ok(());
+    };
+    let (hwnd, at) = (existing(window)?, pointer()?);
+    // SAFETY: plain reads, then a message that carries no pointer.
+    unsafe {
+        let far = (at.x - from.x).abs() > GetSystemMetrics(SM_CXDRAG)
+            || (at.y - from.y).abs() > GetSystemMetrics(SM_CYDRAG);
+        let up = [VK_LBUTTON, VK_RBUTTON]
+            .iter()
+            .all(|key| GetAsyncKeyState(key.0.into()) >= 0);
+        if !far || up {
+            return Ok(());
+        }
+        HELD.set(Some((window, from, true)));
+        let _ = ReleaseCapture();
+        // By its title bar, and not by the keyboard as the menu does.
+        let moves = SC_MOVE | HTCAPTION;
+        PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(moves as usize), place(from))?;
+    }
+    // Not on the main thread, which others wait for.
+    std::thread::spawn(move || {
+        if let Err(e) = carry(window, from) {
+            eprintln!("AzOS: the window does not move: {e}");
+        }
+    });
+    Ok(())
+}
+
+/// Whether Windows moves a window of this thread with the pointer.
+fn moves_alone(thread: u32) -> bool {
+    let mut about = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: fills a local.
+    unsafe { GetGUIThreadInfo(thread, &mut about) }.is_ok() && about.flags.contains(GUI_INMOVESIZE)
+}
+
+/// Moves a window with the pointer until the button is up, unless it does it by itself: on some computers, it drops the
+/// move at once.
+fn carry(window: WindowId, from: POINT) -> Result<()> {
+    /// The time it has to begin.
+    const BEGIN: Duration = Duration::from_millis(60);
+    const TICK: Duration = Duration::from_millis(8);
+    let hwnd = existing(window)?;
+    // SAFETY: accept any window, and fill locals.
+    unsafe {
+        let thread = GetWindowThreadProcessId(hwnd, None);
+        let start = Instant::now();
+        let held = || GetAsyncKeyState(VK_LBUTTON.0.into()) < 0 || GetAsyncKeyState(VK_RBUTTON.0.into()) < 0;
+        while start.elapsed() < BEGIN {
+            if moves_alone(thread) {
+                return Ok(());
+            }
+            std::thread::sleep(TICK);
+        }
+        let mut frame = RECT::default();
+        GetWindowRect(hwnd, &mut frame)?;
+        let (mut x, y) = (from.x - frame.left, from.y - frame.top);
+        if IsZoomed(hwnd).as_bool() && held() {
+            // Under the same part of its bar once it is small again.
+            let across = f64::from(x) / f64::from((frame.right - frame.left).max(1));
+            let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+            while IsZoomed(hwnd).as_bool() && start.elapsed() < Duration::from_secs(1) {
+                std::thread::sleep(TICK);
+            }
+            GetWindowRect(hwnd, &mut frame)?;
+            x = (f64::from(frame.right - frame.left) * across) as i32;
+        }
+        let mut last = None;
+        while !moves_alone(thread) {
+            // Once more at the end, for a drag shorter than the wait.
+            let (up, at) = (!held(), pointer()?);
+            if last != Some(at) {
+                last = Some(at);
+                let how = SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
+                SetWindowPos(hwnd, None, at.x - x, at.y - y, 0, 0, how)?;
+            }
+            if up {
+                break;
+            }
+            std::thread::sleep(TICK);
+        }
+    }
+    Ok(())
+}
+
+/// The end of the press. The window that follows the pointer takes it instead of us, unless it came before it was ready:
+/// it must know, or it would stick to the pointer.
+pub fn let_go(window: WindowId) -> Result<()> {
+    if let Some((of, _, true)) = HELD.take()
+        && of == window
+    {
+        // SAFETY: the message carries no pointer.
+        unsafe {
+            PostMessageW(
+                Some(existing(window)?),
+                WM_LBUTTONUP,
+                WPARAM(0),
+                place(pointer()?),
+            )
+        }?;
+    }
+    Ok(())
 }
 
 /// Opens the menu of a window under the pointer, as a right click on its title bar.
