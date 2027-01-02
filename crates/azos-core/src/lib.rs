@@ -24,6 +24,7 @@ pub mod status;
 pub mod system;
 pub mod tasks;
 pub mod update;
+pub mod videos;
 pub mod wallpaper;
 pub mod windows;
 pub mod winkey;

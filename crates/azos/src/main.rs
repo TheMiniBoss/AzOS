@@ -26,6 +26,7 @@ mod system;
 mod tasks;
 mod terminal;
 mod theme;
+mod videos;
 mod views;
 
 use veka::prelude::*;
@@ -89,6 +90,7 @@ fn main() {
 
     let app = settings::declare(buttons::declare(app, &others), &others);
     let app = notes::declare(photos::declare(tasks::declare(files::declare(app))));
+    let app = videos::declare(app);
     let app = calculator::declare(music::declare(paint::declare(terminal::declare(app))))
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
@@ -116,6 +118,7 @@ fn main() {
                     tasks::start(&started);
                     photos::start(&started);
                     music::start(&started);
+                    videos::start(&started);
                     paint::start(&started);
                     terminal::start(&started);
                     notes::start(&started);

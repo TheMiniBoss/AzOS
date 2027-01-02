@@ -19,6 +19,7 @@ pub const TASKS: &str = "AzOS.Tasks";
 pub const NOTES: &str = "AzOS.Notes";
 pub const MUSIC: &str = "AzOS.Music";
 pub const TERMINAL: &str = "AzOS.Terminal";
+pub const VIDEOS: &str = "AzOS.Videos";
 pub const PAINT: &str = "AzOS.Paint";
 pub const CALCULATOR: &str = "AzOS.Calculator";
 pub const CLOCK: &str = "AzOS.Clock";
@@ -49,12 +50,13 @@ pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
 /// Adds the apps of AzOS, which are windows of `program`, and calls those of Windows that they replace by their full
 /// name.
 pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
-    const OURS: [(&str, &str); 11] = [
+    const OURS: [(&str, &str); 12] = [
         (SETTINGS, "Settings"),
         (FILES, "Files"),
         (TASKS, "Tasks"),
         (PHOTOS, "Photos"),
         (MUSIC, "Music"),
+        (VIDEOS, "Videos"),
         (PAINT, "Paint"),
         (TERMINAL, "Terminal"),
         (NOTES, "Notes"),

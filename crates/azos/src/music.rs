@@ -198,9 +198,9 @@ fn read() {
         let [_, _, _, _, _, music, ..] = system::places();
         let mut found = Vec::new();
         if let Some(folder) = music {
-            gather(&folder, DEEP, &mut found);
+            gather(&folder, DEEP, MOST, is_song, &mut found);
         }
-        let songs: Vec<Song> = found.iter().map(|p| system::song(p)).collect();
+        let songs: Vec<Song> = found.iter().map(|e| system::song(&e.path)).collect();
         let albums = albums(&songs);
         run_on_main_thread(move || {
             state().update(|m| {
@@ -211,18 +211,19 @@ fn read() {
     });
 }
 
-fn gather(folder: &Path, deep: usize, found: &mut Vec<PathBuf>) {
+/// The files of a folder, and of those in it, that `wanted` takes.
+pub fn gather(folder: &Path, deep: usize, most: usize, wanted: fn(&Entry) -> bool, found: &mut Vec<Entry>) {
     let Ok(entries) = system::read_folder(folder) else {
         return;
     };
     for entry in entries.into_iter().filter(|e| !e.hidden) {
-        if found.len() >= MOST {
+        if found.len() >= most {
             return;
         }
-        if is_song(&entry) {
-            found.push(entry.path);
+        if wanted(&entry) {
+            found.push(entry);
         } else if entry.folder && deep > 0 && !entry.path.is_symlink() {
-            gather(&entry.path, deep - 1, found);
+            gather(&entry.path, deep - 1, most, wanted, found);
         }
     }
 }
@@ -244,7 +245,7 @@ fn ask(ask: Ask) {
 }
 
 /// Ears hear twice as loud for about ten times the strength.
-fn loudness(volume: f64) -> f64 {
+pub fn loudness(volume: f64) -> f64 {
     volume * volume
 }
 

@@ -25,5 +25,6 @@ pub mod taskbar;
 pub mod tasks;
 mod thread;
 pub mod update;
+pub mod video;
 pub mod windows;
 pub mod winkey;

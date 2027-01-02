@@ -68,9 +68,9 @@ impl Entry {
 
     /// Whether its picture is its own, not the one of all the files of its kind.
     pub fn has_own_picture(&self) -> bool {
-        const OWN: [&str; 23] = [
+        const OWN: [&str; 25] = [
             "exe", "lnk", "url", "ico", "cur", "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "mp4",
-            "mkv", "mov", "avi", "webm", "msi", "scr", "mp3", "m4a", "flac", "wma",
+            "mkv", "mov", "avi", "webm", "wmv", "m4v", "msi", "scr", "mp3", "m4a", "flac", "wma",
         ];
         self.extension().is_some_and(|e| OWN.contains(&e.as_str()))
     }

@@ -17,6 +17,19 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Example**: `set_window_frame("dock", Rect::new(x, y, w, h)); hide_window("launcher"); show_window("launcher");`
 - **Urgency**: blocking.
 
+### [ ] 18. `run_on_main_thread` stops for good after a dialog or a moved window, on Windows
+- **What is missing**: the waker of `veka-platform-windows` uses `PostThreadMessageW`. Windows drops such a message when a
+  modal loop runs: a file dialog, a window that is moved or resized, a menu. `run_on_main_thread` only wakes the main thread
+  for the first work of its queue, so once that message is lost the queue never empties and nobody wakes it again, until
+  something else happens to. Read in the code of 0.127.10 (`win.rs`, `main_thread.rs`), and seen twice on the machine of the CI
+  after the "Save As" dialog of Notes: the clock of the bar stood still and what was typed afterwards was not kept.
+- **Why**: everything that AzOS reads on another thread comes back this way: the clock, the sound, the windows of the Dock, the
+  files. One lost message freezes all of it until a restart.
+- **Example**: post the wake to a hidden window (`PostMessageW` to a message-only window whose procedure pushes
+  `PlatformEvent::Wake`), which modal loops do deliver. The messages of `notify.rs` and `access.rs` have the same flaw.
+- **Urgency**: blocking, the most urgent of this list. AzOS can only keep what it does not need that queue for (Notes now keeps
+  each change at once).
+
 ## Blocking for a later step
 
 ### [ ] 3. Screens

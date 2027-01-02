@@ -142,8 +142,6 @@ impl Notes {
 thread_local! {
     static STATE: RefCell<Option<Shared<Notes>>> = const { RefCell::new(None) };
     static KEPT: RefCell<Option<UserDefaults>> = const { RefCell::new(None) };
-    /// The changes so far: the last one of a run is kept.
-    static CHANGES: Cell<u64> = const { Cell::new(0) };
 }
 
 fn state() -> Shared<Notes> {
@@ -219,7 +217,7 @@ pub fn open_on(paths: Vec<PathBuf>) {
                     }),
                     Err(why) => n.refused = Some(format!("“{}” does not open. {why}", name_of(&path))),
                 });
-                changed();
+                keep();
             });
         });
     }
@@ -315,6 +313,8 @@ fn read_again(id: u64, path: PathBuf) {
     });
 }
 
+/// At each change, and not once the user pauses: the computer may stop before. The store writes on a thread of its own, and only
+/// the last of what waits.
 fn keep() {
     let (tabs, now, size) = state().with(|n| {
         let tabs: Vec<Vec<String>> = n
@@ -342,20 +342,6 @@ fn keep() {
     store.set(LETTERS, &size);
 }
 
-/// Keeps the notes once the user pauses.
-fn changed() {
-    let mine = CHANGES.get() + 1;
-    CHANGES.set(mine);
-    thread::spawn(move || {
-        thread::sleep(Duration::from_millis(700));
-        run_on_main_thread(move || {
-            if CHANGES.get() == mine {
-                keep();
-            }
-        });
-    });
-}
-
 // What the user does
 
 fn now(notes: &Shared<Notes>) -> u64 {
@@ -367,12 +353,12 @@ fn show(notes: &Shared<Notes>, id: u64) {
         n.now = id;
         n.refused = None;
     });
-    changed();
+    keep();
 }
 
 fn new(notes: &Shared<Notes>) {
     notes.update(|n| n.add(Note::new(String::new())));
-    changed();
+    keep();
 }
 
 fn beside(notes: &Shared<Notes>, step: isize) {
@@ -396,7 +382,7 @@ fn close(notes: &Shared<Notes>, id: u64) {
             n.close(id);
         }
     });
-    changed();
+    keep();
 }
 
 fn save(notes: &Shared<Notes>, id: u64, then: Then) {
@@ -466,12 +452,12 @@ fn written(
             }
         }
     });
-    changed();
+    keep();
 }
 
 fn resize(notes: &Shared<Notes>, size: impl Fn(u32) -> u32) {
     notes.update(|n| n.size = size(n.size).clamp(*SIZES.start(), *SIZES.end()));
-    changed();
+    keep();
 }
 
 // The window
@@ -617,7 +603,7 @@ fn editor(notes: &Shared<Notes>, id: u64) -> Element {
                         note.text = notes::plain(&text);
                     }
                 });
-                changed();
+                keep();
             },
         );
         let (reads, writes) = (notes.clone(), notes.clone());
@@ -760,7 +746,7 @@ fn questions(notes: &Shared<Notes>, view: Element) -> Element {
                 AlertAction::cancel("Cancel"),
                 AlertAction::destructive("Do not save", move || {
                     no.update(|n| n.close(id));
-                    changed();
+                    keep();
                 }),
                 AlertAction::new("Save", move || save(&yes, id, Then::Close)),
             ],
