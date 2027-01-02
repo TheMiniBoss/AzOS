@@ -1,6 +1,7 @@
 # Opens the Photos of AzOS on real pictures, goes from one to the next, zooms and recycles one, and checks the screen and the
 # disk.
 $ErrorActionPreference = 'Stop'
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', '.github/watch.ps1', $PID -NoNewWindow
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Name Try -Namespace AzOS -MemberDefinition @'
 public struct POINT { public int x, y; }
@@ -27,6 +28,10 @@ function Save-Screen($file) {
     Write-Host '::endgroup::'
 }
 
+# Windows Server shows icons instead of the pictures; the other ones do not.
+$explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+Write-Host "Icons only: $((Get-ItemProperty $explorer).IconsOnly)"
+Set-ItemProperty $explorer IconsOnly 0
 $pictures = [Environment]::GetFolderPath('MyPictures')
 # Each of one color, with a square of another in a corner.
 function New-Picture($name, $w, $h, $color, $format) {
@@ -89,6 +94,7 @@ function Color-At($x, $y) {
 }
 
 Save-Screen 'azos-photos-all.png'
+Check 'shown in the grid' ((Color-At 90 190) -eq 'red')
 Click 90 160
 Start-Sleep 2
 Save-Screen 'azos-photos.png'
