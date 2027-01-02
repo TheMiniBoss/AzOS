@@ -8,7 +8,7 @@ use veka::graphics::CornerRadii;
 use veka::prelude::*;
 use veka::ui::views::{KeyPressResult, stack};
 
-use crate::desktop::{Desktop, Panel, Under, pin, show, show_taskbar, toggle, use_win_key};
+use crate::desktop::{self, Desktop, Panel, Under, pin, show, show_taskbar, toggle, use_win_key};
 use crate::system::{self, Power};
 use crate::theme::Style;
 use crate::{buttons, place, preview, theme};
@@ -17,7 +17,7 @@ fn row(views: Vec<Element>, spacing: Spacing) -> Element {
     stack(Axis::Horizontal, spacing, views)
 }
 
-fn fill() -> Flex {
+pub fn fill() -> Flex {
     Flex::new().max(f32::INFINITY)
 }
 
@@ -130,7 +130,7 @@ fn symbols(status: Status) -> Element {
     row(parts, Spacing::Small)
 }
 
-fn network(network: Network) -> (Element, &'static str) {
+pub fn network(network: Network) -> (Element, &'static str) {
     let (symbol, name) = match network {
         Network::Offline => ("wifi.slash", "Offline"),
         Network::Limited => ("wifi", "No Internet"),
@@ -140,7 +140,7 @@ fn network(network: Network) -> (Element, &'static str) {
     (SystemImage(symbol).opacity(faded).accessibility_label(name), name)
 }
 
-fn speaker(sound: Sound) -> &'static str {
+pub fn speaker(sound: Sound) -> &'static str {
     match sound.volume {
         _ if sound.muted => "speaker.slash",
         0..=33 => "speaker.wave.1",
@@ -335,7 +335,7 @@ fn dock_item(
         if let Some(click) = item.click() {
             preview::close(&desktop);
             show(&desktop, None);
-            system::click(click);
+            desktop::click(&desktop, click);
         }
     })
     .context_menu(menu)
@@ -571,8 +571,8 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
 }
 
 fn launch(desktop: &Shared<Desktop>, app: &str) {
-    system::click(Click::Launch(app.into()));
     show(desktop, None);
+    desktop::click(desktop, Click::Launch(app.into()));
 }
 
 fn grid(
@@ -650,7 +650,7 @@ fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, cover
 }
 
 /// "AzOS 0.1.0 (12)", or "(dev)" for a build that looks for no update.
-fn version() -> String {
+pub fn version() -> String {
     let build = azos_core::update::build().map_or("dev".into(), |build| build.to_string());
     format!("AzOS {} ({build})", env!("CARGO_PKG_VERSION"))
 }

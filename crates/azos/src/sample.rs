@@ -1,16 +1,20 @@
 //! Sample data where there is no Windows, to see and test the views.
 
-use azos_core::apps::{App, Icon};
+use azos_core::apps::{App, Icon, with_ours};
 use azos_core::buttons::{Buttons, Kind};
 use azos_core::clock::Clock;
 use azos_core::dock::Click;
 use azos_core::edge::Edge;
+use azos_core::settings::{
+    Change, Computer, Devices, Display, Drive, From, Idle, Keys, Mode, Pointer, Power as Idles, Program,
+    Settings, Startup,
+};
 use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
 use crate::desktop::{Behind, Desktop, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key};
-use crate::place;
+use crate::{place, settings};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -24,7 +28,6 @@ pub fn start(desktop: &Shared<Desktop>) {
         "Notepad",
         "Paint",
         "Photos",
-        "Settings",
         "Spotify",
         "Steam",
         "Terminal",
@@ -43,13 +46,12 @@ pub fn start(desktop: &Shared<Desktop>) {
         for (i, name) in names.iter().enumerate() {
             d.add_icon((*name).into(), icon(i));
         }
-        d.apps = names
-            .map(|name| App {
-                id: name.into(),
-                name: name.into(),
-                program: Some(format!("C:\\{name}.exe")),
-            })
-            .into();
+        let apps = names.map(|name| App {
+            id: name.into(),
+            name: name.into(),
+            program: Some(format!("C:\\{name}.exe")),
+        });
+        d.apps = with_ours(apps.into(), None);
         d.windows.update(Snapshot {
             windows: vec![
                 window(1, "Firefox", "Veka"),
@@ -179,7 +181,95 @@ pub fn zoom(window: WindowId) {
     println!("zoom: {window:?}");
 }
 
-pub fn close_outside() {}
+pub fn close_outside(_: &str) {}
+
+/// A computer with a bit of everything.
+pub fn read_settings() {
+    let choices = |names: &[&str]| Devices {
+        all: names.iter().map(|n| ((*n).into(), (*n).into())).collect(),
+        used: names.first().map(|n| (*n).into()),
+    };
+    let mode = |width, height, rate| Mode { width, height, rate };
+    let startup = |name: &str, on, from| Startup {
+        name: name.into(),
+        on,
+        from,
+    };
+    let program = |name: &str, publisher: &str, megabytes: u64| Program {
+        name: name.into(),
+        publisher: publisher.into(),
+        version: "4.2.0".into(),
+        size: Some(megabytes << 20),
+        uninstall: format!("{name}.exe /S"),
+    };
+    let idle = |screen, sleep| Idle { screen, sleep };
+    let drive = |letter: &str, name: &str, size: u64, free: u64| Drive {
+        letter: letter.into(),
+        name: name.into(),
+        size: size << 30,
+        free: free << 30,
+    };
+    let now = Settings {
+        dark: false,
+        transparency: true,
+        wallpaper: Some(r"C:\Pictures\Waves.jpg".into()),
+        speakers: choices(&["Speakers (Realtek Audio)", "Headphones (Bluetooth)"]),
+        microphones: choices(&["Microphone Array (Realtek Audio)"]),
+        displays: vec![Display {
+            id: "1".into(),
+            name: "Display 1".into(),
+            mode: mode(2560, 1440, 144),
+            modes: vec![
+                mode(2560, 1440, 144),
+                mode(2560, 1440, 60),
+                mode(1920, 1080, 144),
+                mode(1280, 720, 60),
+            ],
+        }],
+        pointer: Pointer {
+            speed: 10,
+            precise: true,
+            left_handed: false,
+            lines: 3,
+        },
+        keys: Keys { delay: 1, speed: 31 },
+        power: Some(Idles {
+            plugged: idle(10, 30),
+            battery: idle(3, 10),
+        }),
+        drives: vec![drive("C:", "", 476, 121), drive("D:", "Games", 1863, 40)],
+        startup: vec![
+            startup("Discord", true, From::Registry),
+            startup("Notes.lnk", false, From::Folder),
+            startup("SecurityHealth", true, From::Everyone),
+        ],
+        programs: vec![
+            program("Firefox", "Mozilla", 240),
+            program("Steam", "Valve Corporation", 1300),
+            program("Visual Studio Code", "Microsoft Corporation", 410),
+        ],
+        computer: Computer {
+            name: "AZOS-PC".into(),
+            processor: "AMD Ryzen 7 7800X3D 8-Core Processor".into(),
+            memory: 32 << 30,
+            windows: "Windows 11 (build 26200), 25H2".into(),
+        },
+    };
+    on_main(move |desktop| {
+        // The changes stay.
+        if desktop.with(|d| d.settings.windows.is_none()) {
+            settings::show(desktop, now);
+        }
+    });
+}
+
+pub fn change(change: Change) {
+    println!("{change:?}");
+}
+
+pub fn open_page(page: &'static str) {
+    println!("page: {page}");
+}
 
 pub fn use_win_key(on: bool) {
     println!("Windows key: {on}");
