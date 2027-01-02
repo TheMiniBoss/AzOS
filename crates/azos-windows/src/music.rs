@@ -20,7 +20,8 @@ use windows::Storage::StorageFile;
 use windows::Storage::Streams::RandomAccessStreamReference;
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::MediaFoundation::{
-    MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED, MF_E_AUDIO_SERVICE_NOT_RUNNING, MF_E_NO_AUDIO_PLAYBACK_DEVICE,
+    MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED, MF_E_AUDIO_SERVICE_NOT_RUNNING, MF_E_CANNOT_CREATE_SINK,
+    MF_E_NO_AUDIO_PLAYBACK_DEVICE,
 };
 use windows::Win32::Storage::EnhancedStorage::{
     PKEY_Media_Duration, PKEY_Music_AlbumArtist, PKEY_Music_AlbumTitle, PKEY_Music_Artist,
@@ -230,6 +231,8 @@ fn listen(wake: &Sender<Wake>, player: &MediaPlayer, keys: &SystemMediaTransport
 
 fn failure(kind: MediaPlayerError, code: HRESULT) -> Told {
     if [
+        // What a song gets on a computer without a loudspeaker.
+        MF_E_CANNOT_CREATE_SINK,
         MF_E_NO_AUDIO_PLAYBACK_DEVICE,
         MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED,
         MF_E_AUDIO_SERVICE_NOT_RUNNING,
