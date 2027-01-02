@@ -116,6 +116,7 @@ pub fn use_style(style: Style) {
 pub const QUICK: Size = Size::new(336.0, 300.0);
 /// What the line of an update adds to it.
 const UPDATE: f32 = 64.0;
+pub const CALENDAR: Size = Size::new(336.0, 380.0);
 /// The picture of a window, and the line of its title over it.
 pub const PREVIEW: Size = Size::new(208.0, 124.0);
 pub const PREVIEW_TITLE: f32 = 24.0;
@@ -137,14 +138,19 @@ pub fn start_frame(free: Rect) -> Rect {
     Rect::new(free.x() + (free.width() - w) / 2.0, y, w, h)
 }
 
-/// The quick settings in the corner they come from.
-pub fn quick_frame(free: Rect, update: bool) -> Rect {
-    let h = (QUICK.height + if update { UPDATE } else { 0.0 }).min(free.height() - 2.0 * GAP);
+/// The size of the quick settings.
+pub fn quick(update: bool) -> Size {
+    Size::new(QUICK.width, QUICK.height + if update { UPDATE } else { 0.0 })
+}
+
+/// A panel in the corner it comes from.
+pub fn corner_frame(free: Rect, size: Size) -> Rect {
+    let h = size.height.min(free.height() - 2.0 * GAP);
     let y = match look().bar {
         Some(_) => free.y() + GAP,
         None => free.max_y() - GAP - h,
     };
-    Rect::new(free.max_x() - QUICK.width - GAP, y, QUICK.width, h)
+    Rect::new(free.max_x() - size.width - GAP, y, size.width, h)
 }
 
 /// How many previews fit in this width.

@@ -61,6 +61,7 @@ pub enum Under {
 pub enum Panel {
     Start,
     Quick,
+    Calendar,
     /// All the open windows.
     Overview,
 }
@@ -70,6 +71,7 @@ impl Panel {
         match self {
             Panel::Start => "start",
             Panel::Quick => "quick",
+            Panel::Calendar => "calendar",
             Panel::Overview => overview::WINDOW,
         }
     }
@@ -212,7 +214,8 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
             let frame = match panel {
                 Panel::Start => theme::start_frame(place.free),
                 Panel::Overview => place.free,
-                Panel::Quick => theme::quick_frame(place.free, desktop.with(|d| d.update)),
+                Panel::Quick => theme::corner_frame(place.free, theme::quick(desktop.with(|d| d.update))),
+                Panel::Calendar => theme::corner_frame(place.free, theme::CALENDAR),
             };
             set_window_frame_on(panel.window(), &place.screen, frame);
         }

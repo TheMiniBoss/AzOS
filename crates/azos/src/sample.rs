@@ -83,6 +83,7 @@ pub fn start(desktop: &Shared<Desktop>) {
             weekday: 5,
             day: 1,
             month: 1,
+            year: 2027,
             hour: 9,
             minute: 41,
         };

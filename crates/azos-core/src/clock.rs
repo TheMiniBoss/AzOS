@@ -9,6 +9,7 @@ pub struct Clock {
     pub day: u16,
     /// From 1 to 12.
     pub month: u16,
+    pub year: u16,
     pub hour: u16,
     pub minute: u16,
 }
@@ -71,6 +72,7 @@ mod tests {
             weekday: 5,
             day: 1,
             month: 1,
+            year: 2027,
             hour: 9,
             minute: 5,
         };
