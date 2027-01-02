@@ -85,10 +85,17 @@ fn local(at: i64) -> Result<Clock> {
     })
 }
 
-fn answer(listener: &Listener, ask: Ask) -> Result<()> {
+fn answer(listener: &Listener, shown: &[Note], ask: Ask) -> Result<()> {
     match ask {
         Ask::Remove(id) => listener.RemoveNotification(id),
-        Ask::Clear => listener.ClearNotifications(),
+        // Only those that were shown. Windows clears them all at once for a packaged app only.
+        Ask::Clear => {
+            for note in shown {
+                // The user may have removed it elsewhere.
+                let _ = listener.RemoveNotification(note.id);
+            }
+            Ok(())
+        }
         Ask::Access => {
             // Windows asks by itself, or only its page can change the answer.
             if listener.RequestAccessAsync()?.join()? != Access::Allowed {
@@ -120,7 +127,8 @@ pub fn follow(mut on_change: impl FnMut(Option<Vec<Note>>) + Send + 'static) -> 
             }
             match asked.recv_timeout(EVERY) {
                 Ok(ask) => {
-                    if let Err(e) = answer(&listener, ask) {
+                    let shown = last.iter().flatten().flatten().cloned().collect::<Vec<_>>();
+                    if let Err(e) = answer(&listener, &shown, ask) {
                         eprintln!("AzOS: no answer from the notifications: {e}");
                     }
                 }
