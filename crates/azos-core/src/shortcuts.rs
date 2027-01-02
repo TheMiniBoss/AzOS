@@ -22,7 +22,7 @@ pub enum BadShortcut {
     NeedsModifier,
 }
 
-const NAMES: [(&str, u16); 13] = [
+const NAMES: [(&str, u16); 14] = [
     ("Space", 0x20),
     ("Tab", 0x09),
     ("Enter", 0x0D),
@@ -36,7 +36,9 @@ const NAMES: [(&str, u16); 13] = [
     ("Right", 0x27),
     ("Down", 0x28),
     ("Delete", 0x2E),
+    ("PrintScreen", PRINT),
 ];
+const PRINT: u16 = 0x2C;
 const F1: u16 = 0x70;
 const F24: u16 = 0x87;
 
@@ -78,8 +80,8 @@ impl FromStr for Shortcut {
         if shortcut.key == 0 {
             return Err(BadShortcut::NotOneKey);
         }
-        let function = (F1..=F24).contains(&shortcut.key);
-        if !(shortcut.ctrl || shortcut.alt || shortcut.win || function) {
+        let types_nothing = (F1..=F24).contains(&shortcut.key) || shortcut.key == PRINT;
+        if !(shortcut.ctrl || shortcut.alt || shortcut.win || types_nothing) {
             return Err(BadShortcut::NeedsModifier);
         }
         Ok(shortcut)
@@ -123,6 +125,7 @@ mod tests {
         assert_eq!(read("Alt+esc").unwrap(), "Alt+Esc");
         assert_eq!(read("F12").unwrap(), "F12");
         assert_eq!(read("Ctrl+F").unwrap(), "Ctrl+F");
+        assert_eq!(read("printscreen").unwrap(), "PrintScreen");
     }
 
     #[test]

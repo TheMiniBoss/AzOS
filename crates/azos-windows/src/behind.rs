@@ -213,7 +213,12 @@ pub fn is_live(area: Area) -> bool {
     search.found
 }
 
-/// The part `area` of the screen as it is now, at half its size.
+/// The part `area` of the screen as it is now.
+pub fn whole(area: Area) -> Result<Icon> {
+    smaller(area, 1)
+}
+
+/// The same, at half its size.
 pub fn screen(area: Area) -> Result<Icon> {
     smaller(area, 2)
 }
