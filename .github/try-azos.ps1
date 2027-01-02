@@ -101,10 +101,9 @@ $start = @(($size.Width / 2 - 320), ($size.Height - 688))
 Click ($start[0] + 608) ($start[1] + 568)
 Start-Sleep 2
 Save-Screen 'azos-menu.png'
+# The panel closes by itself.
 Click ($start[0] + 501) ($start[1] + 496)
-Start-Sleep 2
-Press-Win
-Start-Sleep 1
+Start-Sleep 3
 # Without waiting for the app: neither its order nor the keyboard changes.
 function Move-Window($window, $x, $y, $w, $h) { [AzOS.Keys]::SetWindowPos($window, 0, $x, $y, $w, $h, 0x4014) | Out-Null }
 # Whether AzOS has the place of the cross of the window in front.
@@ -164,21 +163,21 @@ Press-Win
 Start-Sleep 3
 Click ($start[0] + 608) ($start[1] + 568)
 Start-Sleep 2
+# The panel closes by itself.
 Click ($start[0] + 501) ($start[1] + 496)
-Start-Sleep 2
-Press-Win
-Start-Sleep 1
+Start-Sleep 3
 function Press($down) { [AzOS.Keys]::mouse_event($(if ($down) { 2 } else { 4 }), 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
 function Get-Left($window) { $at = [AzOS.Keys+RECT]::new(); [AzOS.Keys]::GetWindowRect($window, [ref]$at) | Out-Null; "$($at.left),$($at.top)" }
 $notepad = (Get-Process notepad).MainWindowHandle
-Move-Window $notepad 100 200 700 400
+# Its title bar is above the other windows.
+Move-Window $notepad 100 60 700 400
 Start-Sleep 2
 # A press in the middle of the bar moves the window, and brings it in front.
 $from = Get-Left $notepad
-[AzOS.Keys]::SetCursorPos(600, 215) | Out-Null
+[AzOS.Keys]::SetCursorPos(400, 75) | Out-Null
 Start-Sleep -Milliseconds 300
 Press $true
-for ($i = 1; $i -le 10; $i++) { [AzOS.Keys]::SetCursorPos(600 - 8 * $i, 215 - 10 * $i) | Out-Null; Start-Sleep -Milliseconds 40 }
+for ($i = 1; $i -le 10; $i++) { [AzOS.Keys]::SetCursorPos(400 - 8 * $i, 75 + 10 * $i) | Out-Null; Start-Sleep -Milliseconds 40 }
 Press $false
 Start-Sleep 1
 $to = Get-Left $notepad
