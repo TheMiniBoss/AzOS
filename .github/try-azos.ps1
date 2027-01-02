@@ -11,6 +11,7 @@ Add-Type -Name Keys -Namespace AzOS -MemberDefinition @'
 [DllImport("user32.dll")] public static extern System.IntPtr WindowFromPoint(long at);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int w, int h, uint how);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int most);
 [DllImport("user32.dll")] public static extern bool IsZoomed(System.IntPtr window);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint action, uint a, string b, uint how);
 '@
@@ -150,11 +151,13 @@ Click 740 76
 Start-Sleep 2
 $zoomed = [AzOS.Keys]::IsZoomed($window)
 Save-Screen 'azos-zoomed.png'
+$corner = [System.Text.StringBuilder]::new(64)
+[AzOS.Keys]::GetWindowText([AzOS.Keys]::WindowFromPoint((33L -shl 32) -bor [long]($size.Width - 1)), $corner, 64) | Out-Null
 Click ($size.Width - 1) 33
 Start-Sleep 3
 $left = -not [AzOS.Keys]::IsWindowVisible($window)
 Save-Screen 'azos-left.png'
-Write-Host "Maximized: $zoomed, then closed: $left"
+Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"
 Get-Process $opened -ErrorAction SilentlyContinue | Where-Object Id -notin $there | Stop-Process -Force -ErrorAction SilentlyContinue
 
 Get-Content $log

@@ -37,6 +37,8 @@ fn root(content: Element, under: Under) -> Element {
 pub fn cornered(content: Element, width: Flex, height: f32) -> Element {
     content
         .frame_flex(width, Flex::new().min(height).max(height))
+        // A blur reads further than it draws, and would take the clicks there.
+        .clipped()
         .frame_flex(fill(), fill())
         .frame_alignment(Alignment2D::TOP_LEADING)
 }
