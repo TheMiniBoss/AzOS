@@ -23,8 +23,10 @@ function Save-Screen($file) {
     Write-Host '::endgroup::'
 }
 
-$log = 'target/azos-notes-log.txt'
+$starts = 0
 function Open-Notes {
+    # One for each start: the first one may say why nothing was kept.
+    $script:log = "target/azos-notes-log-$((++$script:starts)).txt"
     $script:azos = Start-Process target/release/azos.exe -PassThru -NoNewWindow -RedirectStandardError $log
     Start-Sleep 15
     foreach ($up in 0, 2) { [AzOS.Try]::keybd_event(0x5B, 0, $up, [UIntPtr]::Zero) }
@@ -87,6 +89,9 @@ Type-Keys '{ESC}'
 Type-Keys '^n'
 Type-Keys 'a draft'
 Start-Sleep 2
+# What is on the disk, for the day it is not what was typed.
+Get-ChildItem "$kept*" | ForEach-Object { Write-Host "$($_.Name), $($_.LastWriteTime.ToString('HH:mm:ss')): $(Get-Content $_ -Raw)" }
+Write-Host "now $(Get-Date -Format HH:mm:ss)"
 Stop-Process $azos -Force
 Start-Sleep 3
 Open-Notes
@@ -98,8 +103,9 @@ Start-Sleep 2
 $tabs = (Get-Content $kept -Raw | ConvertFrom-Json).app.tabs
 Check 'came back to it' (@($tabs | Where-Object { $_[4] -match 'goes on' -and $_[4] -match 'a draft' }).Count -eq 1)
 
-Get-Content $log
-$failed = $azos.HasExited -or (Get-Content $log)
+$said = Get-Content 'target/azos-notes-log-*.txt'
+$said
+$failed = $azos.HasExited -or $said
 Stop-Process $azos -Force -ErrorAction SilentlyContinue
 Remove-Item $file, $kept -ErrorAction SilentlyContinue
 if ($failed) { throw 'AzOS did not stay open without an error' }
