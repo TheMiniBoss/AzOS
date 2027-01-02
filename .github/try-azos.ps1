@@ -1,5 +1,6 @@
 # Starts AzOS under its rescue program, opens its panels and takes pictures of the screen.
 $ErrorActionPreference = 'Stop'
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', '.github/watch.ps1', $PID -NoNewWindow
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Name Keys -Namespace AzOS -MemberDefinition @'
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);
