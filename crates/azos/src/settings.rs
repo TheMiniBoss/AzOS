@@ -353,6 +353,8 @@ fn sidebar(desktop: &Shared<Desktop>, page: Page, typed: State<String>) -> Eleme
 
 /// A white symbol on its color.
 pub fn symbol(name: &str, color: u32, side: f32) -> Element {
+    // Veka draws nothing for a name that it does not know.
+    debug_assert!(veka::symbols::exists(name), "no symbol {name}");
     let color = Color::hex(color);
     SystemImage(name)
         .font(Font::System {
