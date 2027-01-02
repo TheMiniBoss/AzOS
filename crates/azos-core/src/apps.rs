@@ -5,12 +5,14 @@ use crate::windows::Window;
 /// The Settings of Windows.
 const WINDOWS_SETTINGS: &str =
     "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
+const WINDOWS_PHOTOS: &str = "Microsoft.Windows.Photos_8wekyb3d8bbwe!App";
 /// The File Explorer of Windows.
 const EXPLORER: &str = "Microsoft.Windows.Explorer";
 /// Those of AzOS, which have no line in the Start menu of Windows.
 pub const SETTINGS: &str = "AzOS.Settings";
 pub const FILES: &str = "AzOS.Files";
 pub const TASKS: &str = "AzOS.Tasks";
+pub const PHOTOS: &str = "AzOS.Photos";
 
 /// An app of the Start menu: a desktop program or a Store app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,19 +35,26 @@ pub fn tidy(mut apps: Vec<App>) -> Vec<App> {
     apps
 }
 
-/// Adds the apps of AzOS, which are windows of `program`, and calls the Settings of Windows by their full name.
+/// Adds the apps of AzOS, which are windows of `program`, and calls those of Windows that they replace by their full
+/// name.
 pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
-    let windows = apps.iter_mut().find(|app| app.id == WINDOWS_SETTINGS);
-    if let Some(app) = windows.filter(|app| !app.name.contains("Windows")) {
-        app.name = format!("Windows {}", app.name);
+    const OURS: [(&str, &str); 4] = [
+        (SETTINGS, "Settings"),
+        (FILES, "Files"),
+        (TASKS, "Tasks"),
+        (PHOTOS, "Photos"),
+    ];
+    for app in &mut apps {
+        let replaced = [WINDOWS_SETTINGS, WINDOWS_PHOTOS].contains(&app.id.as_str());
+        if replaced && !app.name.contains("Windows") {
+            app.name = format!("Windows {}", app.name);
+        }
     }
-    apps.extend(
-        [(SETTINGS, "Settings"), (FILES, "Files"), (TASKS, "Tasks")].map(|(id, name)| App {
-            id: id.into(),
-            name: name.into(),
-            program: program.clone(),
-        }),
-    );
+    apps.extend(OURS.map(|(id, name)| App {
+        id: id.into(),
+        name: name.into(),
+        program: program.clone(),
+    }));
     tidy(apps)
 }
 
@@ -186,7 +195,10 @@ mod tests {
     #[test]
     fn puts_its_own_settings_first() {
         let apps = with_ours(
-            vec![app(WINDOWS_SETTINGS, "Settings", None)],
+            vec![
+                app(WINDOWS_SETTINGS, "Settings", None),
+                app(WINDOWS_PHOTOS, "Photos", None),
+            ],
             Some("azos.exe".into()),
         );
         let found: Vec<_> = search(&apps, "settings")
@@ -194,6 +206,7 @@ mod tests {
             .map(|a| a.name.as_str())
             .collect();
         assert_eq!(found, ["Settings", "Windows Settings"]);
+        assert!(apps.iter().any(|a| a.name == "Windows Photos"));
         let files = app_of(&apps, &window(Some(FILES), Some("AzOS.exe")));
         assert_eq!(files.map(|a| a.id.as_str()), Some(FILES));
     }

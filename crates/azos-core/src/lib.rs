@@ -9,6 +9,7 @@ pub mod files;
 pub mod hiding;
 pub mod media;
 pub mod overview;
+pub mod photos;
 pub mod rescue;
 pub mod settings;
 pub mod shortcuts;

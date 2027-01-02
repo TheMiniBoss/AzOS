@@ -22,7 +22,7 @@ use veka::prelude::*;
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key,
 };
-use crate::{files, hiding, place, settings, tasks};
+use crate::{hiding, place, settings, tasks};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -35,7 +35,7 @@ pub fn start(desktop: &Shared<Desktop>) {
         "Mail",
         "Notepad",
         "Paint",
-        "Photos",
+        "Paint",
         "Spotify",
         "Steam",
         "Terminal",
@@ -544,6 +544,17 @@ pub fn file_picture(path: &Path) -> Option<Icon> {
         .map(|e| icon(e.len() + usize::from(e.as_encoded_bytes()[0])))
 }
 
+pub fn read_picture(path: &Path) -> Result<(Icon, (u32, u32)), String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let read = ImageData::decode(&bytes)?;
+    let icon = Icon {
+        width: read.width,
+        height: read.height,
+        rgba: read.pixels.to_vec(),
+    };
+    Ok((icon, (read.width, read.height)))
+}
+
 pub fn open_file(path: PathBuf) {
     println!("open: {}", path.display());
 }
@@ -556,7 +567,7 @@ pub fn reveal(path: PathBuf) {
     println!("reveal: {}", path.display());
 }
 
-pub fn work(job: Job) {
+pub fn work(job: Job, _: &str, done_with: fn(Result<(), String>)) {
     println!("{job:?}");
     let named = |file: &Path, to: &Path| to.join(file.file_name().unwrap_or_default());
     let done = match job {
@@ -572,14 +583,14 @@ pub fn work(job: Job) {
         Job::Rename(file, name) => std::fs::rename(&file, file.with_file_name(name)),
         Job::NewFolder(within, name) => std::fs::create_dir(within.join(name)),
     };
-    files::done(done.map_err(|e| e.to_string()));
+    done_with(done.map_err(|e| e.to_string()));
 }
 
 thread_local! {
     static COPIED: RefCell<Option<(Vec<PathBuf>, bool)>> = const { RefCell::new(None) };
 }
 
-pub fn copy_files(paths: &[PathBuf], cut: bool) {
+pub fn copy_files(paths: &[PathBuf], cut: bool, _: &str) {
     COPIED.set(Some((paths.to_vec(), cut)));
 }
 
