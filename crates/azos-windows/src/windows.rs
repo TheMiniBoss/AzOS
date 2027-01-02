@@ -24,13 +24,15 @@ use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyS
 use windows::Win32::UI::WindowsAndMessaging::{
     CHILDID_SELF, DispatchMessageW, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
-    GetClassNameW, GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindow,
-    GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, HTCAPTION, InternalGetWindowText, IsIconic,
-    IsWindow, IsWindowVisible, IsZoomed, KillTimer, MSG, OBJID_WINDOW, PM_NOREMOVE, PeekMessageW,
-    PostMessageW, SC_MAXIMIZE, SC_MOVE, SC_RESTORE, SM_CXDRAG, SM_CYDRAG, SW_MINIMIZE, SW_RESTORE,
-    SetForegroundWindow, SetTimer, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE, WM_LBUTTONUP,
-    WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
+    EVENT_SYSTEM_MINIMIZESTART, EnumWindows, GA_ROOTOWNER, GUI_INMOVESIZE, GUITHREADINFO, GW_OWNER,
+    GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetClassNameW, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+    GetMessageW, GetSystemMetrics, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
+    HTCAPTION, InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, IsZoomed, KillTimer, MSG,
+    OBJID_WINDOW, PM_NOREMOVE, PeekMessageW, PostMessageW, SC_MAXIMIZE, SC_MOVE, SC_RESTORE, SM_CXDRAG,
+    SM_CYDRAG, SW_MINIMIZE, SW_RESTORE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER,
+    SetForegroundWindow, SetTimer, SetWindowPos, ShowWindowAsync, WINEVENT_OUTOFCONTEXT, WM_CLOSE,
+    WM_LBUTTONUP, WM_SYSCOMMAND, WM_TIMER, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_MAXIMIZEBOX,
 };
 use windows::core::{BOOL, Error, GUID, HRESULT, PWSTR, Result};
 
@@ -334,8 +336,74 @@ pub fn drag(window: WindowId) -> Result<()> {
         let _ = ReleaseCapture();
         // By its title bar, and not by the keyboard as the menu does.
         let moves = SC_MOVE | HTCAPTION;
-        PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(moves as usize), place(from))
+        PostMessageW(Some(hwnd), WM_SYSCOMMAND, WPARAM(moves as usize), place(from))?;
     }
+    // Not on the main thread, which others wait for.
+    std::thread::spawn(move || {
+        if let Err(e) = carry(window, from) {
+            eprintln!("AzOS: the window does not move: {e}");
+        }
+    });
+    Ok(())
+}
+
+/// Whether Windows moves a window of this thread with the pointer.
+fn moves_alone(thread: u32) -> bool {
+    let mut about = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: fills a local.
+    unsafe { GetGUIThreadInfo(thread, &mut about) }.is_ok() && about.flags.contains(GUI_INMOVESIZE)
+}
+
+/// Moves a window with the pointer until the button is up, unless it does it by itself: on some computers, it drops the
+/// move at once.
+fn carry(window: WindowId, from: POINT) -> Result<()> {
+    /// The time it has to begin.
+    const BEGIN: Duration = Duration::from_millis(60);
+    const TICK: Duration = Duration::from_millis(8);
+    let hwnd = existing(window)?;
+    // SAFETY: accept any window, and fill locals.
+    unsafe {
+        let thread = GetWindowThreadProcessId(hwnd, None);
+        let start = Instant::now();
+        let held = || GetAsyncKeyState(VK_LBUTTON.0.into()) < 0 || GetAsyncKeyState(VK_RBUTTON.0.into()) < 0;
+        while start.elapsed() < BEGIN {
+            if moves_alone(thread) {
+                return Ok(());
+            }
+            std::thread::sleep(TICK);
+        }
+        let mut frame = RECT::default();
+        GetWindowRect(hwnd, &mut frame)?;
+        let (mut x, y) = (from.x - frame.left, from.y - frame.top);
+        if IsZoomed(hwnd).as_bool() && held() {
+            // Under the same part of its bar once it is small again.
+            let across = f64::from(x) / f64::from((frame.right - frame.left).max(1));
+            let _ = ShowWindowAsync(hwnd, SW_RESTORE);
+            while IsZoomed(hwnd).as_bool() && start.elapsed() < Duration::from_secs(1) {
+                std::thread::sleep(TICK);
+            }
+            GetWindowRect(hwnd, &mut frame)?;
+            x = (f64::from(frame.right - frame.left) * across) as i32;
+        }
+        let mut last = None;
+        while !moves_alone(thread) {
+            // Once more at the end, for a drag shorter than the wait.
+            let (up, at) = (!held(), pointer()?);
+            if last != Some(at) {
+                last = Some(at);
+                let how = SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
+                SetWindowPos(hwnd, None, at.x - x, at.y - y, 0, 0, how)?;
+            }
+            if up {
+                break;
+            }
+            std::thread::sleep(TICK);
+        }
+    }
+    Ok(())
 }
 
 /// The end of the press. The window that follows the pointer takes it instead of us, unless it came before it was ready:
