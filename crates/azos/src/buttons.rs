@@ -132,7 +132,8 @@ fn bar(buttons: &Buttons, title: &str, parts: Vec<Element>) -> Element {
         .background_shape(color(buttons), Shape::Rectangle)
         .content_shape(Shape::Rectangle)
         .gesture(DragGesture::new().minimum_distance(0.0).on_changed(move |drag| {
-            if (drag.translation.x, drag.translation.y) == (0.0, 0.0) {
+            // The press alone: a mouse that stays there can move too, which would pass for a double click.
+            if drag.time == 0.0 {
                 system::grab(window);
             }
         }))

@@ -177,6 +177,8 @@ $from = Get-Left $notepad
 [AzOS.Keys]::SetCursorPos(400, 75) | Out-Null
 Start-Sleep -Milliseconds 300
 Press $true
+# Moves that go nowhere are not a second press.
+foreach ($i in 1..3) { [AzOS.Keys]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 20 }
 for ($i = 1; $i -le 10; $i++) { [AzOS.Keys]::SetCursorPos(400 - 8 * $i, 75 + 10 * $i) | Out-Null; Start-Sleep -Milliseconds 40 }
 Press $false
 Start-Sleep 1
