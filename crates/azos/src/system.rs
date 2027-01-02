@@ -12,12 +12,13 @@ use std::time::Duration;
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{FILES, Icon, SETTINGS, with_ours};
+use azos_core::apps::{FILES, Icon, SETTINGS, TASKS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
 use azos_core::media::Order;
 use azos_core::settings::Change;
+use azos_core::tasks::Reading;
 use azos_core::update;
 use azos_core::windows::{Snapshot, WindowChange, WindowId};
 use azos_windows::behind::{self, Wallpaper};
@@ -37,7 +38,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{files, settings};
+use crate::{files, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -395,15 +396,11 @@ pub fn close_outside(replaced: Option<Panel>) {
         Some(RawWindowHandle::Win32(handle)) => Some(WindowId(handle.hwnd.get())),
         _ => None,
     };
-    let others: Vec<_> = [
-        Some(settings::WINDOW),
-        Some(files::WINDOW),
-        replaced.map(Panel::window),
-    ]
-    .into_iter()
-    .flatten()
-    .filter_map(handle)
-    .collect();
+    let ours = OUR_APPS.iter().map(|(window, _)| *window);
+    let others: Vec<_> = ours
+        .chain(replaced.map(Panel::window))
+        .filter_map(handle)
+        .collect();
     static OPENED: AtomicU32 = AtomicU32::new(0);
     let this = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     thread::spawn(move || {
@@ -565,9 +562,16 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
     }
 }
 
+/// The windows of the apps of AzOS, and what Windows would call these apps.
+const OUR_APPS: [(&str, &str); 3] = [
+    (settings::WINDOW, SETTINGS),
+    (files::WINDOW, FILES),
+    (tasks::WINDOW, TASKS),
+];
+
 /// The apps of AzOS are windows of one program: each has its own place in the Dock.
 fn with_our_apps(mut now: Snapshot) -> Snapshot {
-    for (name, app) in [(settings::WINDOW, SETTINGS), (files::WINDOW, FILES)] {
+    for (name, app) in OUR_APPS {
         let Some(RawWindowHandle::Win32(handle)) = veka::window_handle(name) else {
             continue;
         };
@@ -639,6 +643,30 @@ pub fn forget_files() {
     if let Some(owner) = files_window() {
         let _ = told("the clipboard", azos_windows::files::forget(owner));
     }
+}
+
+// The tasks
+
+#[derive(Default)]
+pub struct Reader(azos_windows::tasks::Reader);
+
+impl Reader {
+    pub fn read(&mut self) -> Result<Reading, String> {
+        self.0.read().map_err(|e| e.to_string())
+    }
+}
+
+pub use azos_windows::tasks::title as program_title;
+
+pub fn end_processes(processes: Vec<(u32, i64)>) {
+    thread::spawn(move || {
+        let ends = processes
+            .into_iter()
+            .map(|(id, started)| azos_windows::tasks::end(id, started));
+        // Each one, even after one that stays.
+        let refused: Vec<_> = ends.filter_map(Result::err).collect();
+        run_on_main_thread(move || tasks::ended(refused.into_iter().next().map_or(Ok(()), Err)));
+    });
 }
 
 /// Opens a page of the Settings of Windows.

@@ -73,6 +73,13 @@ administrator are the ones you know, and the recycle bin gives everything back. 
 In the list, a file opens with Enter or its menu: a double click and a drag wait for Veka. The Explorer of Windows stays in
 the start panel, and Win+E still opens it.
 
+## Tasks
+
+**Tasks**, in the start panel, takes the place of the Task Manager of Windows. It shows what the processor, the memory and the
+network do, and what each program takes, all its processes together. Delete or **End** ends the chosen one, after a
+question. What Windows needs to run is never ended, and what belongs to an administrator stays too. Ctrl+Shift+Esc
+still opens the Task Manager.
+
 ## Buttons of the windows (beta)
 
 The power menu can put the buttons of AzOS (minimize, maximize, close) over those of the other apps, browsers with their
