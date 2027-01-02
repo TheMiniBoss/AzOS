@@ -32,6 +32,17 @@ fn root(content: Element, under: Under) -> Element {
     content.theme(theme::theme()).behind_window(&picture, frame)
 }
 
+/// In the top left corner of its window, which Windows never makes less than 39 pixels high.
+/// The rest stays clear, and lets the clicks through.
+pub fn cornered(content: Element, width: Flex, height: f32) -> Element {
+    content
+        .frame_flex(width, Flex::new().min(height).max(height))
+        // A blur reads further than it draws, and would take the clicks there.
+        .clipped()
+        .frame_flex(fill(), fill())
+        .frame_alignment(Alignment2D::TOP_LEADING)
+}
+
 /// A button that is only its content, lit under the pointer.
 fn plain(content: impl Into<Element>, on: bool, radius: f32, action: impl FnMut() + 'static) -> Element {
     let content = content.into();
@@ -87,7 +98,8 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
             bottom: 3.0,
         })
         .frame_flex(fill(), fill());
-        root(theme::strip(content), behind)
+        let height = theme::look().bar.unwrap_or(crate::BAR);
+        root(cornered(theme::strip(content), fill(), height), behind)
     })
 }
 

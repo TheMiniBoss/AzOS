@@ -80,3 +80,9 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Why**: one bar and one Dock on each screen, without knowing at launch how many screens there will be. AzOS declares them for 8 screens; the ones after that stay without a bar.
 - **Example**: `.window_group_for("bar", desc, |screen: &String| bar(screen))`, then `open_window_for("bar", &screen.id)`
 - **Urgency**: not blocking (only from a ninth screen).
+
+### [ ] 13. A window smaller than a title bar on Windows
+- **What is missing**: a window without a title bar is never less than 39 pixels high (and 136 wide, by the same rule, not measured), whatever `.size`, `.min_size` and `set_window_frame` ask: Windows keeps this size for the style `WS_OVERLAPPEDWINDOW`, that Veka gives to all its windows. A `WS_POPUP` has no such limit. Seen in 0.127.10: a bar of 32 points is 39 pixels high on a screen at 100%.
+- **Why**: the bar of AzOS covered the top of the maximized windows, and so would its buttons on the other apps.
+- **Example**: `Window::new("bar").chrome(Chrome::transparent()).size(Size::new(46.0, 30.0))` makes a window of 46 by 30 pixels at 100%.
+- **Urgency**: not blocking (the content takes its own size in the corner, and the rest of the window is clear).

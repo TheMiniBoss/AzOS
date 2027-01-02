@@ -25,6 +25,7 @@ pub struct Buttons {
     pub window: WindowId,
     /// From the left, with their widths in points.
     pub parts: Vec<(Kind, f32)>,
+    pub height: f32,
     /// What is above them in their window, in points.
     pub above: f32,
     pub maximized: bool,
@@ -121,6 +122,31 @@ pub fn find(window: Area, scale: f32, mut hit: impl FnMut(i32, i32) -> Option<Ki
     })
 }
 
+impl Found {
+    /// The same buttons where Windows draws them, in pixels from the same corner. In its own title bars, it answers
+    /// with the sizes of older versions. `None` when it does not draw as many.
+    pub fn drawn_at(mut self, area: Area) -> Option<Found> {
+        let count = self.parts.len() as i32;
+        if count == 2 {
+            return None;
+        }
+        let side = |i: i32| area.left + (area.right - area.left) * i / count;
+        for (i, part) in (0..).zip(&mut self.parts) {
+            part.1 = side(i + 1) - side(i);
+        }
+        Some(Found { area, ..self })
+    }
+
+    /// Up to the corner of the screen, for a maximized window: a pointer thrown there closes it.
+    pub fn to_corner(mut self) -> Found {
+        if let Some(close) = self.parts.last_mut() {
+            close.1 -= self.area.right;
+        }
+        (self.area.top, self.area.right) = (0, 0);
+        self
+    }
+}
+
 /// The first place from which `inside` holds: it does at `to`, not at `from`.
 fn boundary(mut from: i32, mut to: i32, mut inside: impl FnMut(i32) -> bool) -> i32 {
     while to - from > 1 {
@@ -196,6 +222,26 @@ mod tests {
             );
             assert_eq!(area, (-139, 4, -1, 34));
         }
+    }
+
+    #[test]
+    fn covers_what_is_drawn() {
+        let found = find(WINDOW, 1.0, usual).expect("buttons");
+        let corner = found.clone().to_corner();
+        assert_eq!(
+            (corner.area.top, corner.area.right, corner.area.left),
+            (0, 0, -139)
+        );
+        assert_eq!(corner.parts[2], (Kind::Close, 47));
+        let drawn = Area {
+            left: -147,
+            top: 1,
+            right: -1,
+            bottom: 31,
+        };
+        let found = found.drawn_at(drawn).expect("three buttons");
+        assert_eq!(found.parts.iter().map(|p| p.1).sum::<i32>(), 146);
+        assert_eq!(found.area, drawn);
     }
 
     #[test]

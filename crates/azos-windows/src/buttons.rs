@@ -12,8 +12,12 @@ use azos_core::buttons::{Buttons, Found, Kind, common_color, find, share};
 use azos_core::edge::Area;
 use azos_core::windows::WindowId;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
-use windows::Win32::Graphics::Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow, ScreenToClient};
+use windows::Win32::Graphics::Dwm::{
+    DWMWA_CAPTION_BUTTON_BOUNDS, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+};
+use windows::Win32::Graphics::Gdi::{
+    ClientToScreen, MONITOR_DEFAULTTONEAREST, MonitorFromWindow, ScreenToClient,
+};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Accessibility::HWINEVENTHOOK;
 use windows::Win32::UI::HiDpi::{
@@ -329,6 +333,7 @@ impl Keeper {
                 .iter()
                 .map(|(kind, w)| (*kind, *w as f32 / known.scale))
                 .collect(),
+            height: (found.area.bottom - found.area.top) as f32 / known.scale,
             above: found.area.top as f32 / known.scale,
             maximized: known.maximized,
             active: known.active,
@@ -415,7 +420,43 @@ fn scale(hwnd: HWND) -> Option<f32> {
 }
 
 fn search(hwnd: HWND, frame: Area, scale: f32) -> Option<Found> {
-    find(frame, scale, |x, y| hit(hwnd, x, y))
+    let found = find(frame, scale, |x, y| hit(hwnd, x, y))?;
+    let found = match title_bar(hwnd, frame, &found) {
+        Some(drawn) => found.drawn_at(drawn)?,
+        None => found,
+    };
+    // SAFETY: accepts any window.
+    let maximized = unsafe { IsZoomed(hwnd) }.as_bool();
+    Some(if maximized { found.to_corner() } else { found })
+}
+
+/// Where Windows draws the buttons, from the top right corner; `None` when the app draws its own title bar.
+fn title_bar(hwnd: HWND, frame: Area, found: &Found) -> Option<Area> {
+    let (mut window, mut bounds, mut inside) = (RECT::default(), RECT::default(), POINT::default());
+    // SAFETY: accept any window; the structures are locals of the size given.
+    unsafe {
+        ClientToScreen(hwnd, &mut inside).ok().ok()?;
+        // The content of the app starts under the buttons.
+        if inside.y < frame.top + found.area.bottom {
+            return None;
+        }
+        GetWindowRect(hwnd, &mut window).ok()?;
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CAPTION_BUTTON_BOUNDS,
+            (&raw mut bounds).cast(),
+            size_of::<RECT>() as u32,
+        )
+        .ok()?;
+    }
+    let (x, y) = (window.left - frame.right, window.top - frame.top);
+    let area = Area {
+        left: bounds.left + x,
+        top: (bounds.top + y).max(0),
+        right: (bounds.right + x).min(0),
+        bottom: bounds.bottom + y,
+    };
+    (area.left < found.area.left + 2 && area.right > area.left && area.bottom > area.top).then_some(area)
 }
 
 /// The button of a window at this place of the screen, as the app says.

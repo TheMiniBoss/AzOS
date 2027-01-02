@@ -28,6 +28,7 @@ jobs:
       - run: cargo build --release --locked --bins --example patient
       # AzOS for real, on the desktop of the machine, with a picture to look at.
       - run: ./.github/try-azos.ps1
+        timeout-minutes: 12
       - uses: actions/upload-artifact@v7
         if: always()
         with:

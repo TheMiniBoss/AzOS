@@ -7,7 +7,7 @@ use veka::prelude::*;
 use veka::ui::views::stack;
 
 use crate::desktop::Desktop;
-use crate::{shell, system, theme};
+use crate::{shell, system, theme, views};
 
 /// How many apps at most, the front ones first.
 pub const MOST: usize = 6;
@@ -88,9 +88,10 @@ fn view(desktop: Shared<Desktop>, slot: usize) -> Element {
             ..CornerRadii::all(0.0)
         });
         let [r, g, b] = buttons.color.map(u32::from);
-        stack(Axis::Horizontal, 0.0, parts.collect())
-            .background_shape(Color::hex(r << 16 | g << 8 | b), shape)
-            .theme(theme::theme())
+        let drawn = stack(Axis::Horizontal, 0.0, parts.collect())
+            .background_shape(Color::hex(r << 16 | g << 8 | b), shape);
+        let width: f32 = buttons.parts.iter().map(|p| p.1).sum();
+        views::cornered(drawn, Flex::new().min(width).max(width), buttons.height).theme(theme::theme())
     })
 }
 
@@ -121,17 +122,20 @@ fn button(window: WindowId, kind: Kind, buttons: &Buttons) -> Element {
                 bottom: above,
                 ..Insets::default()
             })
-            .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY));
-        ButtonWith(content, move || action(window))
-            .button_style(ButtonStyle::Plain)
+            .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY))
+            // A button of Veka is a capsule: its corners, and the one of the screen with them, would do nothing.
+            .content_shape(Shape::Rectangle);
+        content
+            .on_tap(move || action(window))
             .on_hover(move |on| over.set(on))
+            .accessibility_add_traits(veka::ui::views::AccessibilityTraits::IS_BUTTON)
             .accessibility_label(name)
     })
 }
 
 fn glyph(kind: Kind, maximized: bool, ink: Color) -> Element {
     let square = |side: f32| RoundedRectangle(2.0).stroke(ink, 1.3).frame(side, side);
-    let line = |length: f32| RoundedRectangle(0.7).fill(ink).frame(length, 1.4);
+    let line = |length: f32| RoundedRectangle(0.7).fill(ink).frame(length, 1.6);
     match kind {
         Kind::Minimize => line(9.0),
         Kind::Zoom if maximized => {

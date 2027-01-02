@@ -10,7 +10,8 @@ Add-Type -Name Keys -Namespace AzOS -MemberDefinition @'
 [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern System.IntPtr WindowFromPoint(long at);
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr window, out uint process);
-[DllImport("user32.dll")] public static extern bool MoveWindow(System.IntPtr window, int x, int y, int w, int h, bool draw);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(System.IntPtr window, System.IntPtr after, int x, int y, int w, int h, uint how);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(System.IntPtr window, System.Text.StringBuilder text, int most);
 [DllImport("user32.dll")] public static extern bool IsZoomed(System.IntPtr window);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfo(uint action, uint a, string b, uint how);
 '@
@@ -102,6 +103,8 @@ Click ($start[0] + 501) ($start[1] + 496)
 Start-Sleep 2
 Press-Win
 Start-Sleep 1
+# Without waiting for the app: neither its order nor the keyboard changes.
+function Move-Window($window, $x, $y, $w, $h) { [AzOS.Keys]::SetWindowPos($window, 0, $x, $y, $w, $h, 0x4014) | Out-Null }
 # Whether AzOS has the place of the cross of the window in front.
 function Test-Buttons($x, $y) {
     [uint32]$process = 0
@@ -109,6 +112,9 @@ function Test-Buttons($x, $y) {
     $process -eq (Get-Process azos).Id
 }
 $covered = @{}
+$opened = 'notepad', 'WindowsTerminal', 'msedge', 'chrome'
+# The machine itself works in a terminal.
+$there = (Get-Process $opened -ErrorAction SilentlyContinue).Id
 $blank = 'data:text/html,<title>Page</title>'
 $browser = "--no-first-run --no-default-browser-check --user-data-dir=$((Resolve-Path target).Path)"
 $apps = [ordered]@{
@@ -120,10 +126,14 @@ $apps = [ordered]@{
 }
 $at = 40
 foreach ($app in $apps.Keys) {
+    $before_it = [AzOS.Keys]::GetForegroundWindow()
     try { & $apps[$app] } catch { Write-Host "No ${app}: $_"; continue }
-    Start-Sleep 8
+    # The first start of a browser takes its time, and it may open a window after another.
+    for ($i = 0; $i -lt 40 -and [AzOS.Keys]::GetForegroundWindow() -in $before_it, 0; $i++) { Start-Sleep 1 }
+    Start-Sleep 5
     $window = [AzOS.Keys]::GetForegroundWindow()
-    [AzOS.Keys]::MoveWindow($window, $at, $at + 10, 700, 460, $true) | Out-Null
+    Write-Host "$app is $window"
+    Move-Window $window $at ($at + 10) 700 460
     Start-Sleep 2
     $covered[$app] = Test-Buttons ($at + 700 - 30) ($at + 10 + 16)
     $at += 50
@@ -133,7 +143,7 @@ $covered | Out-String | Write-Host
 Save-Screen 'azos-buttons.png'
 # The last one follows its window, then AzOS maximizes it and closes it.
 $at -= 50
-[AzOS.Keys]::MoveWindow($window, 20, 60, 800, 500, $true) | Out-Null
+Move-Window $window 20 60 800 500
 [AzOS.Keys]::SetCursorPos(790, 76) | Out-Null
 Start-Sleep -Milliseconds 600
 Save-Screen 'azos-moved.png'
@@ -141,12 +151,14 @@ Click 740 76
 Start-Sleep 2
 $zoomed = [AzOS.Keys]::IsZoomed($window)
 Save-Screen 'azos-zoomed.png'
-Click ($size.Width - 1) 34
+$corner = [System.Text.StringBuilder]::new(64)
+[AzOS.Keys]::GetWindowText([AzOS.Keys]::WindowFromPoint((33L -shl 32) -bor [long]($size.Width - 1)), $corner, 64) | Out-Null
+Click ($size.Width - 1) 33
 Start-Sleep 3
 $left = -not [AzOS.Keys]::IsWindowVisible($window)
 Save-Screen 'azos-left.png'
-Write-Host "Maximized: $zoomed, then closed: $left"
-foreach ($name in 'notepad', 'WindowsTerminal', 'msedge', 'chrome') { Get-Process $name -ErrorAction SilentlyContinue | Stop-Process -Force }
+Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"
+Get-Process $opened -ErrorAction SilentlyContinue | Where-Object Id -notin $there | Stop-Process -Force -ErrorAction SilentlyContinue
 
 Get-Content $log
 Write-Host "Free area: $before, then $([System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)"
