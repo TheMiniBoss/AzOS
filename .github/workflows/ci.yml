@@ -42,6 +42,8 @@ jobs:
         timeout-minutes: 5
       - run: ./.github/try-clock.ps1
         timeout-minutes: 5
+      - run: ./.github/try-music.ps1
+        timeout-minutes: 5
       # AzOS for real, on the desktop of the machine, with a picture to look at.
       - run: ./.github/try-azos.ps1
         timeout-minutes: 12

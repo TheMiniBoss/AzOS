@@ -92,6 +92,13 @@ the others of its folder. The wheel, a pinch or a double click zooms where the p
 arrow keys go to the next one, Delete sends it to the recycle bin and Escape goes back to all of them. It reads what Windows
 can read, and the other programs stay in "Open with…". A GIF shows its first image only. Turning a picture waits for Veka.
 
+## Music
+
+**Music**, in the start panel, plays the songs of the Music folder, by song or by album, with what their files say of them and
+their covers. A song opened in Files plays there too, then those after it in its folder. A click plays, a right click puts a
+song next, Space pauses, and Ctrl with the left and right arrows changes the song. It goes on with its window closed: the
+panel of the bar and the keys of the keyboard drive it, like any other app that plays. It reads what Windows can read.
+
 ## Notes
 
 **Notes**, in the start panel, writes plain texts, each in its tab. Files opens its texts there (`.txt`, `.log`, `.md`, `.ini`,
