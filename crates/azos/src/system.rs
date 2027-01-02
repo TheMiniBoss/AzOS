@@ -28,7 +28,7 @@ use azos_windows::edge::{self, Reserved};
 use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
-use azos_windows::winkey::{self, WinKey};
+use azos_windows::winkey::{self, PrintKey, WinKey};
 use azos_windows::{apps, clock, media, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
@@ -56,6 +56,7 @@ struct Running {
     _windows: Option<windows::Watcher>,
     _status: Option<status::Watcher>,
     _shortcuts: Option<Shortcuts>,
+    _print_key: Option<PrintKey>,
     win_key: Option<WinKey>,
     buttons: Option<Overlay>,
 }
@@ -121,6 +122,7 @@ pub fn start(desktop: &Shared<Desktop>) {
         r._windows = told("the windows", windows);
         r._status = told("the status", status);
         r._shortcuts = shortcuts;
+        r._print_key = told("PrintScreen", PrintKey::new());
     });
 
     let remote = desktop.remote();
@@ -166,11 +168,11 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
 }
 
 /// Ctrl+Alt+Space and the Windows key open and close the start panel, Ctrl+Alt+W all the windows, and PrintScreen takes
-/// the screen. Windows may keep that one for itself: with Ctrl, it does not.
+/// the screen. Over an app run as administrator, PrintScreen stays with Windows, and Ctrl+PrintScreen does not.
 fn shortcut() -> Option<Shortcuts> {
-    const KEYS: [&str; 4] = ["Ctrl+Alt+Space", "Ctrl+Alt+W", "PrintScreen", "Ctrl+PrintScreen"];
-    let [start, all, shot, shot_too] = KEYS.map(|keys| keys.parse().expect("a valid shortcut"));
-    let held = Shortcuts::new(vec![start, all, shot, shot_too, winkey::ALONE], |pressed| {
+    const KEYS: [&str; 3] = ["Ctrl+Alt+Space", "Ctrl+Alt+W", "Ctrl+PrintScreen"];
+    let [start, all, shot] = KEYS.map(|keys| keys.parse().expect("a valid shortcut"));
+    let held = Shortcuts::new(vec![start, all, shot, winkey::PRINT, winkey::ALONE], |pressed| {
         let panel = match pressed {
             1 => Panel::Overview,
             2 | 3 => return capture::take(Duration::ZERO),

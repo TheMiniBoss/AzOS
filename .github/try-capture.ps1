@@ -69,10 +69,7 @@ $before = New-Object System.Drawing.Bitmap $size.Width, $size.Height
 [System.Drawing.Graphics]::FromImage($before).CopyFromScreen($size.Location, [System.Drawing.Point]::Empty, $size.Size)
 
 Key 0x2C
-$given = Ours
-Write-Host "PrintScreen comes to AzOS: $given"
-if (-not $given) { Key 0x11, 0x2C }
-Check 'opened with the keys' (Ours)
+Check 'opened with PrintScreen' (Ours)
 Move-To 300 200
 Save-Screen 'azos-capture.png'
 Move-To 100 80
@@ -117,7 +114,7 @@ Check 'left with Esc' ((Files).Count -eq 2 -and -not (Ours))
 Save-Screen 'azos-capture-after.png'
 
 Get-Content $log
-$failed = $azos.HasExited -or (Get-Content $log | Where-Object { $_ -notmatch 'another app already has PrintScreen' })
+$failed = $azos.HasExited -or (Get-Content $log)
 Stop-Process $azos, $notepad -Force -ErrorAction SilentlyContinue
 if ($failed) { throw 'AzOS did not stay open without an error' }
 if ($wrong) { throw "The screenshots went wrong: $($wrong -join ', ')" }

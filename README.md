@@ -110,8 +110,8 @@ and shows the result as it goes. Fractions stay exact: 0.1 + 0.2 - 0.3 is 0. A p
 
 PrintScreen, or **Screenshot** in the start panel, stops the screen that the pointer is on: a drag takes a part of it, a click
 takes a window, Enter takes the whole screen and Esc leaves. The picture goes to the clipboard and to `Pictures\Screenshots`,
-and it shows for a moment in the corner, where a click opens it in Photos. When Windows or another app keeps PrintScreen for
-itself, Ctrl+PrintScreen does the same.
+and it shows for a moment in the corner, where a click opens it in Photos. PrintScreen no longer opens the Snipping
+Tool of Windows while AzOS runs. Over an app run as administrator, Ctrl+PrintScreen does the same.
 
 ## Buttons of the windows (beta)
 

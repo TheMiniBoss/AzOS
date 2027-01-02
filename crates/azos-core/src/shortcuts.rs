@@ -36,9 +36,8 @@ const NAMES: [(&str, u16); 14] = [
     ("Right", 0x27),
     ("Down", 0x28),
     ("Delete", 0x2E),
-    ("PrintScreen", PRINT),
+    ("PrintScreen", 0x2C),
 ];
-const PRINT: u16 = 0x2C;
 const F1: u16 = 0x70;
 const F24: u16 = 0x87;
 
@@ -80,8 +79,8 @@ impl FromStr for Shortcut {
         if shortcut.key == 0 {
             return Err(BadShortcut::NotOneKey);
         }
-        let types_nothing = (F1..=F24).contains(&shortcut.key) || shortcut.key == PRINT;
-        if !(shortcut.ctrl || shortcut.alt || shortcut.win || types_nothing) {
+        let function = (F1..=F24).contains(&shortcut.key);
+        if !(shortcut.ctrl || shortcut.alt || shortcut.win || function) {
             return Err(BadShortcut::NeedsModifier);
         }
         Ok(shortcut)
@@ -125,7 +124,7 @@ mod tests {
         assert_eq!(read("Alt+esc").unwrap(), "Alt+Esc");
         assert_eq!(read("F12").unwrap(), "F12");
         assert_eq!(read("Ctrl+F").unwrap(), "Ctrl+F");
-        assert_eq!(read("printscreen").unwrap(), "PrintScreen");
+        assert_eq!(read("ctrl+printscreen").unwrap(), "Ctrl+PrintScreen");
     }
 
     #[test]

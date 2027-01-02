@@ -105,6 +105,7 @@ pub fn take(after: Duration) {
             let capture = state();
             // The key again, while the user chooses.
             if capture.with(|c| c.still.is_some()) {
+                show_window(WINDOW);
                 return;
             }
             set_window_frame_on(WINDOW, &screen, screen.frame);
