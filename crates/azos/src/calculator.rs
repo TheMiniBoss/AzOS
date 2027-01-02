@@ -149,7 +149,7 @@ pub fn declare(app: App) -> App {
 
 /// Its icon in the Dock.
 pub fn start(desktop: &Shared<Desktop>) {
-    let drawn = ImageRenderer::new(symbol("plus.forwardslash.minus", 0x5B6270, 64.0))
+    let drawn = ImageRenderer::new(symbol("plusminus", 0x5B6270, 64.0))
         .is_opaque(false)
         .scale(2.0)
         .rgba();
