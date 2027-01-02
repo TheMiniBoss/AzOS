@@ -34,8 +34,18 @@ of the pointer for the Windows key.
 
 Under `azos-rescue`, AzOS takes the place of the Windows taskbar. It comes back when AzOS quits or crashes, and the power
 menu shows it at any time, for the icons of the apps in the background. If it ever stays hidden, run `azos-rescue` alone.
-Started without `azos-rescue`, AzOS leaves the taskbar where it is. It changes no setting of Windows. Its whole look
-is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
+Started without `azos-rescue`, AzOS leaves the taskbar where it is. By itself it changes no setting of Windows: only its Settings
+app does, when you ask. Its whole look is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
+
+## Settings
+
+**Settings**, in the quick settings, the start panel and the Dock, takes the place of those of Windows. It holds the style
+and the options of AzOS, and changes in Windows: the light or dark theme, the wallpaper, the sound devices, the
+resolution and the refresh rate, the mouse and the keyboard, when the screen and the computer sleep, the apps that open
+at sign-in, and the programs to uninstall. A display mode goes back by itself after 15 seconds without an answer.
+
+Nothing in it asks for an administrator. What it does not change yet, such as Wi-Fi, Bluetooth, the accounts or Windows
+Update, opens the right page of the Settings of Windows, which stay in the start panel as **Windows Settings**.
 
 ## Buttons of the windows (beta)
 

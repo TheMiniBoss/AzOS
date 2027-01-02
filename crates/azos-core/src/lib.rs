@@ -6,6 +6,7 @@ pub mod clock;
 pub mod dock;
 pub mod edge;
 pub mod rescue;
+pub mod settings;
 pub mod shortcuts;
 pub mod status;
 pub mod system;

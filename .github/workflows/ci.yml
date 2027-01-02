@@ -26,6 +26,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --release --locked --bins --example patient
+      - run: ./.github/try-settings.ps1
+        timeout-minutes: 5
       # AzOS for real, on the desktop of the machine, with a picture to look at.
       - run: ./.github/try-azos.ps1
         timeout-minutes: 12
