@@ -208,20 +208,20 @@ Save-Screen 'azos-bar-zoomed.png'
 Click 20 ($before.Top + 47)
 Start-Sleep 2
 $shut = -not [AzOS.Keys]::IsWindowVisible($notepad)
-# All the windows at once, by the keyboard: an arrow shows where it starts, Enter goes there.
+# All the windows at once, by the keyboard: the first arrow shows where it starts, Enter goes there. Then the next one.
 function Press-Keys($keys) { foreach ($up in 0, 2) { foreach ($key in $keys) { [AzOS.Keys]::keybd_event($key, 0, $up, [UIntPtr]::Zero) } } }
-$edge = [AzOS.Keys]::GetForegroundWindow()
-Press-Keys 0x11, 0x12, 0x57
-Start-Sleep 3
-Press-Keys 0x27
-Start-Sleep 2
-Save-Screen 'azos-overview.png'
-Press-Keys 0x0D
-Start-Sleep 2
-$chosen = [AzOS.Keys]::GetForegroundWindow()
 [uint32]$of = 0
-[AzOS.Keys]::GetWindowThreadProcessId($chosen, [ref]$of) | Out-Null
-$went = $chosen -ne $edge -and $of -ne (Get-Process azos).Id
+$chosen = foreach ($arrows in 1, 2) {
+    Press-Keys 0x11, 0x12, 0x57
+    Start-Sleep 3
+    for ($i = 0; $i -lt $arrows; $i++) { Press-Keys 0x27; Start-Sleep 1 }
+    Save-Screen 'azos-overview.png'
+    Press-Keys 0x0D
+    Start-Sleep 2
+    [AzOS.Keys]::GetForegroundWindow()
+}
+[AzOS.Keys]::GetWindowThreadProcessId($chosen[1], [ref]$of) | Out-Null
+$went = $chosen[0] -ne $chosen[1] -and $of -ne (Get-Process azos).Id
 Save-Screen 'azos-chosen.png'
 # By the bar, then a click between the windows closes it.
 Click ($size.Width - 183) 14
