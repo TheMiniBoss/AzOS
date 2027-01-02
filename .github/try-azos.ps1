@@ -79,15 +79,15 @@ Save-Screen 'azos-corner.png'
 Click ($size.Width - 206) ($size.Height - 88)
 Start-Sleep 4
 
-# A click in Notepad closes them, then the pointer stays on its icon, the fifth of the Dock.
+# A click in Notepad closes them, then the pointer stays on its icon, the fourth of the Dock.
 $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Click 300 400
 Start-Sleep 2
-[AzOS.Keys]::SetCursorPos(($size.Width / 2 + 117), ($size.Height - 47)) | Out-Null
+[AzOS.Keys]::SetCursorPos(($size.Width / 2 + 89), ($size.Height - 47)) | Out-Null
 Start-Sleep 4
 Save-Screen 'azos-previews.png'
 # The cross of the preview closes Notepad.
-Click ($size.Width / 2 + 205) ($size.Height - 240)
+Click ($size.Width / 2 + 177) ($size.Height - 240)
 Start-Sleep 3
 $closed = -not (Get-Process notepad -ErrorAction SilentlyContinue)
 [AzOS.Keys]::SetCursorPos(300, 400) | Out-Null
