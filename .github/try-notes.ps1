@@ -42,6 +42,15 @@ function Open-Notes {
     Start-Sleep 2
 }
 function Type-Keys($keys) { [System.Windows.Forms.SendKeys]::SendWait($keys); Start-Sleep 2 }
+# Waits for what a slow machine does late.
+function Comes($what) {
+    for ($i = 0; $i -lt 40; $i++) {
+        if (& $what) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+    $false
+}
+function Holds($text) { Comes { (Test-Path $file) -and [IO.File]::ReadAllText($file) -eq $text } }
 $wrong = @()
 function Check($what, $right) {
     Write-Host "${what}: $right"
@@ -56,16 +65,17 @@ Remove-Item $file, $kept -ErrorAction SilentlyContinue
 Open-Notes
 Type-Keys 'first line{ENTER}second'
 Save-Screen 'azos-notes.png'
+$notes = [AzOS.Try]::GetForegroundWindow()
 Type-Keys '^s'
+Check 'asked where to save' (Comes { [AzOS.Try]::GetForegroundWindow() -notin $notes, 0 })
 Start-Sleep 2
 Save-Screen 'azos-notes-dialog.png'
 Type-Keys ($file -replace '/', '\')
 Type-Keys '{ENTER}'
-Start-Sleep 2
-Check 'saved' ((Test-Path $file) -and [IO.File]::ReadAllText($file) -eq "first line`r`nsecond")
+Check 'saved' (Holds "first line`r`nsecond")
 Type-Keys ' more'
 Type-Keys '^s'
-Check 'saved again without a question' ([IO.File]::ReadAllText($file) -eq "first line`r`nsecond more")
+Check 'saved again without a question' (Holds "first line`r`nsecond more")
 
 [IO.File]::WriteAllText($file, 'from elsewhere')
 Type-Keys '!'
