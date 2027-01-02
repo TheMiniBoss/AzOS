@@ -5,12 +5,12 @@ use std::time::Instant;
 
 use azos_core::tasks::{Process, Reading};
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SystemProcessInformation};
-use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, STATUS_INFO_LENGTH_MISMATCH};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, STATUS_INFO_LENGTH_MISMATCH, STILL_ACTIVE};
 use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::{
-    GetActiveProcessorCount, GetProcessTimes, IsProcessCritical, OpenProcess,
+    GetActiveProcessorCount, GetExitCodeProcess, GetProcessTimes, IsProcessCritical, OpenProcess,
     PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
 };
 use windows::Win32::System::WindowsProgramming::SYSTEM_PROCESS_INFORMATION;
@@ -217,7 +217,17 @@ pub fn end(id: u32, started: i64) -> std::result::Result<(), String> {
         return Err("Windows would stop with it.".into());
     }
     // SAFETY: as above.
-    unsafe { TerminateProcess(process.0, 1) }.map_err(words)
+    unsafe { TerminateProcess(process.0, 1) }.or_else(|e| {
+        // One that ended stays there, and is refused, while another program holds it.
+        let mut code = 0;
+        // SAFETY: as above.
+        let asked = unsafe { GetExitCodeProcess(process.0, &mut code) };
+        if asked.is_ok() && code != STILL_ACTIVE.0 as u32 {
+            Ok(())
+        } else {
+            Err(words(e))
+        }
+    })
 }
 
 #[cfg(test)]
