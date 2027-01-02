@@ -283,9 +283,12 @@ pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
                 .frame_flex(fill(), fill())
         };
         let away = if out { 0.0 } else { look.dock + look.above };
-        let laid = laid.offset(0.0, away).animation(Animation::snappy(), out);
-        // Out of its window, it lets the clicks through.
-        root(laid.clipped(), behind)
+        // Its blur reads further than it draws, and would take the clicks there.
+        let laid = laid
+            .clipped()
+            .offset(0.0, away)
+            .animation(Animation::snappy(), out);
+        root(laid, behind)
     })
 }
 

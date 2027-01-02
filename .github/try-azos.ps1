@@ -342,6 +342,9 @@ function Test-Dock {
 [AzOS.Keys]::SetCursorPos(300, 300) | Out-Null
 Start-Process notepad -WindowStyle Maximized
 Start-Sleep 5
+# The Start menu of Windows is still open.
+Press-Keys 0x1B
+Start-Sleep 2
 $bottom = Get-Free
 $away = -not (Test-Dock)
 Save-Screen 'azos-hidden.png'
