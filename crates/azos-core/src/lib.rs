@@ -5,6 +5,7 @@ pub mod buttons;
 pub mod clock;
 pub mod dock;
 pub mod edge;
+pub mod media;
 pub mod overview;
 pub mod rescue;
 pub mod settings;

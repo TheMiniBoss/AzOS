@@ -20,6 +20,7 @@ azos-probe: what the foundation of AzOS sees of Windows.
                            saves the icon of an app (or of a program, by its path)
   azos-probe status        sound, network and battery
   azos-probe watch-status  the same, then each change live (Ctrl+C to stop)
+  azos-probe media         what an app plays
   azos-probe volume 30     sets the volume of Windows, from 0 to 100
   azos-probe mute on       mutes Windows (off: unmutes it)
   azos-probe shortcut Ctrl+Alt+Space
@@ -37,6 +38,7 @@ enum Command {
     Icon { of: String, file: String },
     Status,
     WatchStatus,
+    Media,
     Volume(u8),
     Mute(bool),
     Shortcut(Shortcut),
@@ -56,6 +58,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
             file: file.into(),
         }),
         ["status"] => Ok(Command::Status),
+        ["media"] => Ok(Command::Media),
         ["watch-status"] => Ok(Command::WatchStatus),
         ["volume", volume] => match volume.parse() {
             Ok(volume @ 0..=100) => Ok(Command::Volume(volume)),
@@ -235,6 +238,10 @@ fn run(command: Command) -> Result<(), String> {
                 println!("{}", status_line(&status));
             }
         }
+        Command::Media => match azos_windows::media::read().map_err(|e| e.message())? {
+            Some(media) => println!("{media:?}"),
+            None => println!("Nothing plays."),
+        },
         Command::Volume(volume) => azos_windows::status::set_volume(volume).map_err(|e| e.message())?,
         Command::Mute(muted) => azos_windows::status::set_muted(muted).map_err(|e| e.message())?,
         Command::Shortcut(shortcut) => {

@@ -9,6 +9,7 @@ pub mod clock;
 mod com;
 pub mod desktop;
 pub mod edge;
+pub mod media;
 pub mod preview;
 pub mod rescue;
 pub mod settings;

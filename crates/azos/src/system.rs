@@ -13,6 +13,7 @@ use std::time::Duration;
 use azos_core::apps::with_ours;
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
+use azos_core::media::Order;
 use azos_core::settings::Change;
 use azos_core::update;
 use azos_core::windows::{WindowChange, WindowId};
@@ -23,13 +24,14 @@ use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
 use azos_windows::winkey::{self, WinKey};
-use azos_windows::{apps, clock, status, taskbar, windows};
+use azos_windows::{apps, clock, media, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
 use crate::desktop::{
-    Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key, show, toggle,
+    Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key, show,
+    toggle,
 };
 use crate::place::{self, Place};
 use crate::settings;
@@ -105,6 +107,7 @@ pub fn start(desktop: &Shared<Desktop>) {
     });
     let remote = desktop.remote();
     let status = status::Watcher::new(move |now| remote.update(move |d| d.status = Some(now)));
+    media::follow(|now| on_main(move |desktop| play(desktop, now)));
     let shortcuts = shortcut();
     let uses_win_key = saved_win_key();
     desktop.update(|d| d.win_key = uses_win_key);
@@ -584,6 +587,11 @@ pub fn set_muted(muted: bool) {
 
 pub fn set_volume(volume: u8) {
     let _ = told("the volume", status::set_volume(volume));
+}
+
+/// Asks the app that plays. It may take its time.
+pub fn ask(order: Order) {
+    thread::spawn(move || told("the media", media::ask(order)));
 }
 
 pub enum Power {

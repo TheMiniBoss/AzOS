@@ -37,7 +37,7 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 function Open-It($name, $x, $y) {
     $ui = [System.Windows.Automation.AutomationElement]
     $it = $null
-    foreach ($window in 'AzOS bar', 'AzOS Dock') {
+    foreach ($window in 'AzOS bar', 'AzOS Dock', 'AzOS quick settings') {
         try {
             $top = $ui::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $window))
             $found = if ($top) { $top.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)) }
@@ -248,6 +248,17 @@ Click 6 300
 Start-Sleep 2
 [AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::GetForegroundWindow(), [ref]$of) | Out-Null
 $out = $of -ne (Get-Process azos).Id
+# A browser plays: the quick settings show it, and pause it.
+Start-Process msedge "$browser\media --autoplay-policy=no-user-gesture-required $((Resolve-Path .github/media.html).Path)"
+Start-Sleep 15
+target/release/azos-probe.exe media
+Open-It 'Quick settings' ($size.Width - 152) 14
+Start-Sleep 3
+Save-Screen 'azos-media.png'
+Open-It 'Pause' ($size.Width - 90) 250
+Start-Sleep 3
+target/release/azos-probe.exe media
+Save-Screen 'azos-paused.png'
 Write-Host "All windows: one chosen: $went, opened by the bar: $opened_again, closed by a click: $out"
 Write-Host "Title bar: from $from to $to, in front: $front, maximized: $wide, closed: $shut"
 Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"

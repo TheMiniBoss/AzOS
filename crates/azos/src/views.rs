@@ -2,6 +2,7 @@
 
 use azos_core::apps::{App, SETTINGS, search};
 use azos_core::dock::{Click, Item};
+use azos_core::media::{Media, Order};
 use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::WindowId;
 use veka::graphics::CornerRadii;
@@ -717,8 +718,8 @@ pub fn version() -> String {
 
 pub fn quick(desktop: Shared<Desktop>) -> Element {
     component(move || {
-        let (status, clock, behind, update) =
-            desktop.with(|d| (d.status, d.clock, d.screen.clone(), d.update));
+        let (status, clock, behind, update, media) =
+            desktop.with(|d| (d.status, d.clock, d.screen.clone(), d.update, d.media.clone()));
         let mut tiles = Vec::new();
         let mut volume = HStack![].into_element();
         if let Some(status) = status {
@@ -751,6 +752,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
             ],
             row(tiles, Spacing::Small),
             volume,
+            media.map_or_else(|| HStack![].into_element(), playing),
             if update { new_version() } else { HStack![].into_element() },
             Spacer(),
             Picker("Style", style, theme::STYLES.map(|s| (s, s.look().name))),
@@ -763,6 +765,57 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
         });
         root(panel, Under::Picture(behind))
     })
+}
+
+/// What an app plays, and how to go on.
+fn playing((media, cover): (Media, Option<ImageData>)) -> Element {
+    const COVER: f32 = 44.0;
+    let radius = Shape::RoundedRectangle(CornerRadii::all(8.0));
+    let cover = match cover {
+        Some(cover) => Image(cover).resizable().frame(COVER, COVER).corner_radius(8.0),
+        None => SystemImage("music.note")
+            .frame(COVER, COVER)
+            .background_shape(Token::Foreground.quaternary(), radius),
+    };
+    let title = if media.title.is_empty() {
+        "Unknown title".into()
+    } else {
+        media.title
+    };
+    let artist = if media.artist.is_empty() {
+        HStack![].into_element()
+    } else {
+        let artist = Text(media.artist).font(Font::Footnote).line_limit(1);
+        artist.foreground(Token::Foreground.secondary())
+    };
+    let (symbol, name) = if media.playing {
+        ("pause", "Pause")
+    } else {
+        ("play", "Play")
+    };
+    let can = media.can;
+    let orders = [
+        (can.previous, "backward.end", "Previous", Order::Previous),
+        (can.toggle, symbol, name, Order::Toggle),
+        (can.next, "forward.end", "Next", Order::Next),
+    ];
+    let orders = orders
+        .into_iter()
+        .filter(|(can, ..)| *can)
+        .map(|(_, symbol, name, order)| round(symbol, name, move || system::ask(order)));
+    let content = HStack![spacing: Spacing::Small;
+        cover,
+        VStack![alignment: Alignment::Leading, spacing: 0;
+            Text(title).font_weight(Weight::Medium).line_limit(1),
+            artist,
+        ]
+            .frame_flex(fill(), Flex::new())
+            .frame_alignment(Alignment2D::LEADING),
+        stack(Axis::Horizontal, 0.0, orders.collect()),
+    ]
+    .padding(Spacing::Medium)
+    .frame_flex(fill(), Flex::new());
+    theme::tile(content)
 }
 
 /// Without a click, it takes its place the next time AzOS starts.
