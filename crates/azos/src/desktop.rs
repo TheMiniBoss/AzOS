@@ -7,6 +7,7 @@ use azos_core::apps::{self, App, Icon};
 use azos_core::buttons::Buttons;
 use azos_core::clock::Clock;
 use azos_core::dock::{self, Click, Item};
+use azos_core::media::Media;
 use azos_core::status::Status;
 use azos_core::windows::WindowList;
 use veka::prelude::*;
@@ -22,6 +23,8 @@ pub struct Desktop {
     icons: HashMap<String, ImageData>,
     pub status: Option<Status>,
     pub clock: Clock,
+    /// What an app plays, and its cover.
+    pub media: Option<(Media, Option<ImageData>)>,
     /// The panel that is open, and on which screen.
     pub open: Option<(Panel, usize)>,
     /// The apps the user pinned; `None` until the first change.
@@ -61,6 +64,7 @@ pub enum Under {
 pub enum Panel {
     Start,
     Quick,
+    Calendar,
     /// All the open windows.
     Overview,
 }
@@ -70,6 +74,7 @@ impl Panel {
         match self {
             Panel::Start => "start",
             Panel::Quick => "quick",
+            Panel::Calendar => "calendar",
             Panel::Overview => overview::WINDOW,
         }
     }
@@ -213,12 +218,32 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
             let frame = match panel {
                 Panel::Start => theme::start_frame(place.free),
                 Panel::Overview => place.free,
-                Panel::Quick => theme::quick_frame(place.free, desktop.with(|d| d.update)),
+                Panel::Quick => theme::corner_frame(place.free, quick_size(desktop)),
+                Panel::Calendar => theme::corner_frame(place.free, theme::CALENDAR),
             };
             set_window_frame_on(panel.window(), &place.screen, frame);
         }
         show_window(panel.window());
         system::close_outside(before.map(|(before, _)| before).filter(|before| *before != panel));
+    }
+}
+
+fn quick_size(desktop: &Shared<Desktop>) -> Size {
+    desktop.with(|d| theme::quick(d.update, d.media.is_some()))
+}
+
+/// An app plays something else, or nothing any more.
+pub fn play(desktop: &Shared<Desktop>, mut media: Option<Media>) {
+    let before = quick_size(desktop);
+    let cover = media.as_mut().and_then(|m| m.cover.take()).and_then(image);
+    desktop.update(|d| d.media = media.map(|m| (m, cover)));
+    // The panel makes room for it.
+    let (size, open) = (quick_size(desktop), desktop.with(|d| d.open));
+    if let Some((Panel::Quick, rank)) = open.filter(|_| size != before)
+        && let Some(place) = place::of(rank)
+    {
+        let frame = theme::corner_frame(place.free, size);
+        set_window_frame_on(Panel::Quick.window(), &place.screen, frame);
     }
 }
 

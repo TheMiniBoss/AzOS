@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<title>Media</title>
+<script>
+// A quiet minute of sound, for the trial: an app that plays, with a title and a cover.
+const rate = 8000, bytes = new DataView(new ArrayBuffer(44 + 60 * rate));
+const text = (at, s) => [...s].forEach((c, i) => bytes.setUint8(at + i, c.charCodeAt(0)));
+text(0, 'RIFF'); bytes.setUint32(4, 36 + 60 * rate, true); text(8, 'WAVEfmt ');
+bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
+bytes.setUint32(24, rate, true); bytes.setUint32(28, rate, true); bytes.setUint16(32, 1, true);
+bytes.setUint16(34, 8, true); text(36, 'data'); bytes.setUint32(40, 60 * rate, true);
+for (let i = 0; i < 60 * rate; i++) bytes.setUint8(44 + i, 128 + 20 * Math.sin(i / 3));
+const canvas = Object.assign(document.createElement('canvas'), { width: 400, height: 300 });
+const draw = canvas.getContext('2d');
+draw.fillStyle = 'orange'; draw.fillRect(0, 0, 400, 300);
+draw.fillStyle = 'white'; draw.fillRect(150, 100, 100, 100);
+navigator.mediaSession.metadata = new MediaMetadata({
+    title: 'A quiet minute', artist: 'AzOS', artwork: [{ src: canvas.toDataURL(), sizes: '400x300', type: 'image/png' }],
+});
+navigator.mediaSession.setActionHandler('nexttrack', () => {});
+const sound = new Audio(URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' })));
+sound.loop = true;
+sound.play();
+</script>

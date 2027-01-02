@@ -43,6 +43,16 @@ app does, when you ask. Its whole look is in [`crates/azos/src/theme.rs`](crates
 goes to one, its cross closes it, and the arrows with Enter do it from the keyboard. Esc, or a click between them, goes back. A
 minimized window shows its icon only. Win+Tab still opens the view of Windows, with its virtual desktops.
 
+## Calendar
+
+A click on the clock opens the month, with the time and the day. The arrows, on screen or on the keyboard, go through the
+others. The state of the computer, next to it, opens the quick settings.
+
+## What plays
+
+When an app plays music or a video, the quick settings show its title and its cover, with previous, pause and next: the
+ones that the app takes. It is what Windows itself knows of it, from a browser as from a player.
+
 ## Settings
 
 **Settings**, in the quick settings, the start panel and the Dock, takes the place of those of Windows. It holds the style

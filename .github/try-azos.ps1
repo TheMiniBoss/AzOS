@@ -32,6 +32,22 @@ function Save-Screen($file) {
     Write-Host '::endgroup::'
 }
 
+# A button of the bar by its name, wherever the date puts it; otherwise at this place.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+function Open-It($name, $x, $y) {
+    $ui = [System.Windows.Automation.AutomationElement]
+    $it = $null
+    foreach ($window in 'AzOS bar', 'AzOS Dock', 'AzOS quick settings') {
+        try {
+            $top = $ui::RootElement.FindFirst('Children', [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $window))
+            $found = if ($top) { $top.FindFirst('Descendants', [System.Windows.Automation.PropertyCondition]::new($ui::NameProperty, $name)) }
+            if ($found -and -not $found.Current.IsOffscreen) { $it = $found.Current.BoundingRectangle }
+        } catch { Write-Host "No answer from ${window}: $_" }
+    }
+    if ($it -and $it.Width -gt 0) { $x = $it.X + $it.Width / 2; $y = $it.Y + $it.Height / 2 } else { Write-Host "$name not found" }
+    Write-Host "$name at $x,$y"
+    Click ([int]$x) ([int]$y)
+}
 function Click($x, $y) {
     [AzOS.Keys]::SetCursorPos($x, $y) | Out-Null
     foreach ($button in 2, 4) { [AzOS.Keys]::mouse_event($button, 0, 0, 0, [UIntPtr]::Zero) }
@@ -57,25 +73,33 @@ Start-Sleep 5
 Save-Screen 'azos-start.png'
 
 # The corner of the bar: the quick settings take the place of the start panel.
-Click ([System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width - 60) 12
+$size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+Open-It 'Quick settings' ($size.Width - 152) 14
 Start-Sleep 5
 Save-Screen 'azos-quick.png'
+# The calendar takes its place, on the next month.
+Open-It 'Calendar' ($size.Width - 60) 14
+Start-Sleep 3
+Click ($size.Width - 58) 156
+Start-Sleep 2
+Save-Screen 'azos-calendar.png'
+Open-It 'Quick settings' ($size.Width - 152) 14
+Start-Sleep 3
 
 # The other styles, from the quick settings, then back to the first one.
-$size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Click ($size.Width - 133) 308
 Start-Sleep 4
 Click 24 14
 Start-Sleep 3
 Save-Screen 'azos-glass.png'
-Click ($size.Width - 60) 12
+Open-It 'Quick settings' ($size.Width - 152) 14
 Start-Sleep 3
 Click ($size.Width - 61) 304
 Start-Sleep 4
 Press-Win
 Start-Sleep 3
 Save-Screen 'azos-strip.png'
-Click ($size.Width - 60) ($size.Height - 20)
+Open-It 'Quick settings' ($size.Width - 169) ($size.Height - 20)
 Start-Sleep 3
 Save-Screen 'azos-corner.png'
 Click ($size.Width - 206) ($size.Height - 88)
@@ -224,7 +248,7 @@ $chosen = foreach ($arrows in 1, 2) {
 $went = $chosen[0] -ne $chosen[1] -and $of -ne (Get-Process azos).Id
 Save-Screen 'azos-chosen.png'
 # By the bar, then a click between the windows closes it.
-Click ($size.Width - 183) 14
+Open-It 'All windows' ($size.Width - 191) 14
 Start-Sleep 3
 [AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::GetForegroundWindow(), [ref]$of) | Out-Null
 $opened_again = $of -eq (Get-Process azos).Id
@@ -233,6 +257,17 @@ Click 6 300
 Start-Sleep 2
 [AzOS.Keys]::GetWindowThreadProcessId([AzOS.Keys]::GetForegroundWindow(), [ref]$of) | Out-Null
 $out = $of -ne (Get-Process azos).Id
+# A browser plays: the quick settings show it, and pause it.
+Start-Process msedge "$browser\media --autoplay-policy=no-user-gesture-required $((Resolve-Path .github/media.html).Path)"
+Start-Sleep 15
+target/release/azos-probe.exe media
+Open-It 'Quick settings' ($size.Width - 152) 14
+Start-Sleep 3
+Save-Screen 'azos-media.png'
+Open-It 'Pause' ($size.Width - 90) 250
+Start-Sleep 3
+target/release/azos-probe.exe media
+Save-Screen 'azos-paused.png'
 Write-Host "All windows: one chosen: $went, opened by the bar: $opened_again, closed by a click: $out"
 Write-Host "Title bar: from $from to $to, in front: $front, let go: $loose, maximized: $wide, closed: $shut"
 Write-Host "Maximized: $zoomed, in the corner: '$corner', then closed: $left"
@@ -293,10 +328,10 @@ Start-Sleep 5
 $old = (Get-Process azos).Id
 # The new version must not find itself.
 Remove-Item -Recurse $releases
-Click ($size.Width - 60) 12
+Open-It 'Quick settings' ($size.Width - 152) 14
 Start-Sleep 4
 Save-Screen 'azos-update.png'
-Click ($size.Width - 100) 226
+Open-It 'Restart AzOS' ($size.Width - 100) 226
 Start-Sleep 12
 Save-Screen 'azos-updated.png'
 Get-Content $log

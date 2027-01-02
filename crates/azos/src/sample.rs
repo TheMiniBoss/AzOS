@@ -9,6 +9,7 @@ use azos_core::clock::Clock;
 use azos_core::dock::Click;
 use azos_core::edge::Edge;
 use azos_core::files::{Entry, Job, Moment};
+use azos_core::media::{Can, Media, Order};
 use azos_core::settings::{
     Change, Computer, Devices, Display, Drive, From, Idle, Keys, Mode, Pointer, Power as Idles, Program,
     Settings, Startup,
@@ -18,7 +19,7 @@ use azos_core::windows::{Snapshot, Window, WindowId};
 use veka::prelude::*;
 
 use crate::desktop::{
-    Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key,
+    Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key,
 };
 use crate::{files, place, settings};
 
@@ -87,10 +88,23 @@ pub fn start(desktop: &Shared<Desktop>) {
             weekday: 5,
             day: 1,
             month: 1,
+            year: 2027,
             hour: 9,
             minute: 41,
         };
     });
+    let media = Media {
+        title: "A song with quite a long title".into(),
+        artist: "Somebody".into(),
+        cover: Some(icon(3)),
+        playing: true,
+        can: Can {
+            previous: true,
+            toggle: true,
+            next: true,
+        },
+    };
+    play(desktop, Some(media));
 }
 
 /// A round square with a simple drawing.
@@ -380,6 +394,10 @@ pub fn quit() {
 
 pub fn set_muted(muted: bool) {
     println!("mute: {muted}");
+}
+
+pub fn ask(order: Order) {
+    println!("{order:?}");
 }
 
 pub fn click(click: Click) {
