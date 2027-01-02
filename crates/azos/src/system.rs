@@ -159,8 +159,9 @@ pub fn start(desktop: &Shared<Desktop>) {
             // Windows counts its place again now and then.
             place::all().iter().for_each(|place| free_edge(&place.screen));
             // A video or a game takes the whole screen: the bar and the Dock leave it.
-            // The one of the screenshots is ours, and stays a moment.
-            let now = windows::fullscreen().filter(|_| !windows::ours_in_front(&[]));
+            // The one of the screenshots is ours, and stays a moment: of ours, only Videos counts.
+            let counts = || FILLED.load(Ordering::Relaxed) || !windows::ours_in_front(&[]);
+            let now = windows::fullscreen().filter(|_| counts());
             if covered != now {
                 covered = now;
                 run_on_main_thread(move || {
@@ -807,6 +808,13 @@ impl Film {
     pub fn error(&self) -> Option<String> {
         self.live.error()
     }
+}
+
+/// Our Videos fills the screen, or no longer.
+static FILLED: AtomicBool = AtomicBool::new(false);
+
+pub fn fill_screen(on: bool) {
+    FILLED.store(on, Ordering::Relaxed);
 }
 
 /// Where the player of a video draws.

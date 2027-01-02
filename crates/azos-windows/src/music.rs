@@ -262,6 +262,7 @@ fn listen(wake: &Sender<Wake>, player: &MediaPlayer, keys: &SystemMediaTransport
             Ok(())
         },
     ))?;
+    keys.SetIsEnabled(true)?;
     keys.SetIsPlayEnabled(true)?;
     keys.SetIsPauseEnabled(true)?;
     keys.ButtonPressed(&TypedEventHandler::new(

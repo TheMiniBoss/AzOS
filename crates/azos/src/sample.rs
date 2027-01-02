@@ -769,6 +769,8 @@ impl Film {
     }
 }
 
+pub fn fill_screen(_: bool) {}
+
 pub fn video_player(
     _: &str,
     show: impl Fn(Result<Film, String>) + Send + 'static,

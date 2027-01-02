@@ -375,6 +375,7 @@ fn stop() {
         std::mem::take(&mut v.full)
     });
     if full {
+        system::fill_screen(false);
         WindowAction::ToggleFullscreen.perform();
     }
     now().update(|n| *n = Now::default());
@@ -420,7 +421,11 @@ fn set_volume(volume: f64) {
 }
 
 fn toggle_full() {
-    state().update(|v| v.full = !v.full);
+    let full = state().update(|v| {
+        v.full = !v.full;
+        v.full
+    });
+    system::fill_screen(full);
     WindowAction::ToggleFullscreen.perform();
     wake();
 }

@@ -121,20 +121,28 @@ $origin = [AzOS.Try+POINT]::new()
 $x = $origin.x + 500; $y = $origin.y + 300
 Click ($origin.x + 120) ($origin.y + 130)
 Check 'red' (Turns $x $y 'R')
-Check 'Windows says that it plays' (Comes 'Colors.*playing: true' 15)
+Start-Sleep 3
+# Where the title is when the buttons are there.
+$title = @(($origin.x + 100), ($origin.y + 60))
+Check 'the buttons are gone' ((Color-At @title) -eq 'R')
+# Only to look at: without a loudspeaker, Windows may not count it among what plays.
+Write-Host "Windows says: $(Plays)"
 Save-Screen 'azos-videos.png'
 for ($i = 0; $i -lt 3; $i++) { Press 0x27; Start-Sleep -Milliseconds 400 }
 Check 'green after a skip' (Turns $x $y 'G')
 Press 0x20
-Check 'paused' (Comes 'Colors.*playing: false' 15)
+Start-Sleep 4
+Check 'paused, with its buttons' ((Color-At @title) -ne 'G')
 Save-Screen 'azos-videos-paused.png'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 Press 0x46
-Check 'green from edge to edge' ((Turns 6 ($screen.Height / 2) 'G') -and (Turns ($screen.Width - 6) ($screen.Height / 2) 'G'))
+Check 'green from edge to edge' ((Turns 6 ([int]($screen.Height / 2)) 'G') -and (Turns ($screen.Width - 6) ([int]($screen.Height / 2)) 'G'))
 Save-Screen 'azos-videos-full.png'
 Press 0x20
 Start-Sleep 5
 Save-Screen 'azos-videos-alone.png'
+# The screen is taller than the video: black where the bar was.
+Check 'without the bar' ((Color-At ([int]($screen.Width / 2)) 5) -eq '0 0 0')
 Press 0x1B
 Start-Sleep 2
 Check 'no longer full' ((Color-At 6 ($screen.Height / 2)) -ne 'G')
