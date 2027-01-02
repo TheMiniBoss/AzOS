@@ -181,7 +181,7 @@ pub fn zoom(window: WindowId) {
     println!("zoom: {window:?}");
 }
 
-pub fn close_outside(_: &str) {}
+pub fn close_outside() {}
 
 /// A computer with a bit of everything.
 pub fn read_settings() {

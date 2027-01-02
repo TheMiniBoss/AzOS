@@ -70,6 +70,8 @@ $choices = @(790, 850)
 Click $choices[[int]($before -ne 0)] 100
 $changed = Get-Light
 Save-Screen 'azos-settings-theme.png'
+Click $choices[[int]($before -eq 0)] 100
+$back = Get-Light
 foreach ($page in @{ display = 182 }, @{ input = 218 }, @{ power = 254 }, @{ apps = 326 }, @{ startup = 362 }, @{ storage = 398 }, @{ about = 434 }) {
     Click 110 @($page.Values)[0]
     Save-Screen "azos-settings-$(@($page.Keys)[0]).png"
@@ -82,9 +84,10 @@ $window = Open-Settings
 Save-Screen 'azos-settings-again.png'
 
 Get-Content $log
-Write-Host "Light: $before, then $changed. Closed: $closed"
+Write-Host "Light: $before, then $changed, then $back. Closed: $closed"
 $failed = $azos.HasExited -or (Get-Content $log)
 Stop-Process $azos -Force -ErrorAction SilentlyContinue
 if ($failed) { throw 'AzOS did not stay open without an error' }
 if ($changed -eq $before) { throw 'The theme of Windows did not change' }
+if ($back -ne $before) { throw 'The theme of Windows did not come back' }
 if (-not $closed) { throw 'The Settings did not close' }

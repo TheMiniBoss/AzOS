@@ -338,19 +338,19 @@ pub fn zoom(window: WindowId) {
     let _ = told("the window", windows::zoom(window));
 }
 
-/// A click in another window closes the panel, which is this one.
-pub fn close_outside(panel: &str) {
-    let Some(RawWindowHandle::Win32(panel)) = veka::window_handle(panel) else {
-        return;
+/// A click in another app, or in the Settings, closes the panel.
+pub fn close_outside() {
+    let settings = match veka::window_handle(settings::WINDOW) {
+        Some(RawWindowHandle::Win32(handle)) => Some(WindowId(handle.hwnd.get())),
+        _ => None,
     };
-    let panel = WindowId(panel.hwnd.get());
     static OPENED: AtomicU32 = AtomicU32::new(0);
     let this = OPENED.fetch_add(1, Ordering::Relaxed) + 1;
     thread::spawn(move || {
         let (mut ours, mut waits) = (false, 0);
         loop {
             thread::sleep(Duration::from_millis(150));
-            let now = windows::in_front() == panel;
+            let now = windows::ours_in_front(settings);
             if ours && !now {
                 break;
             }
