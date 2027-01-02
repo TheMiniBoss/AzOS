@@ -19,6 +19,9 @@ use windows::Storage::FileProperties::{ThumbnailMode, ThumbnailOptions, Thumbnai
 use windows::Storage::StorageFile;
 use windows::Storage::Streams::RandomAccessStreamReference;
 use windows::Win32::Foundation::PROPERTYKEY;
+use windows::Win32::Media::MediaFoundation::{
+    MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED, MF_E_AUDIO_SERVICE_NOT_RUNNING, MF_E_NO_AUDIO_PLAYBACK_DEVICE,
+};
 use windows::Win32::Storage::EnhancedStorage::{
     PKEY_Media_Duration, PKEY_Music_AlbumArtist, PKEY_Music_AlbumTitle, PKEY_Music_Artist,
     PKEY_Music_TrackNumber, PKEY_Title,
@@ -26,7 +29,7 @@ use windows::Win32::Storage::EnhancedStorage::{
 use windows::Win32::UI::Shell::PropertiesSystem::{
     GPS_BESTEFFORT, IPropertyStore, SHGetPropertyStoreFromParsingName,
 };
-use windows::core::{BSTR, HSTRING, Ref, Result};
+use windows::core::{BSTR, HRESULT, HSTRING, Ref, Result};
 
 use crate::com::Com;
 
@@ -67,7 +70,7 @@ enum Wake {
     Ask(Ask),
     Changed,
     Ended,
-    Failed(String),
+    Failed(Told),
     Order(Order),
 }
 
@@ -134,7 +137,7 @@ fn play(
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
             Err(RecvTimeoutError::Timeout) | Ok(Wake::Changed) => {}
             Ok(Wake::Ended) => tell(*number, Told::Ended),
-            Ok(Wake::Failed(why)) => tell(*number, Told::Failed(why)),
+            Ok(Wake::Failed(how)) => tell(*number, how),
             Ok(Wake::Order(order)) => tell(*number, Told::Order(order)),
             Ok(Wake::Ask(Ask::Open(to, song))) => {
                 *number = to;
@@ -203,13 +206,7 @@ fn listen(wake: &Sender<Wake>, player: &MediaPlayer, keys: &SystemMediaTransport
     player.MediaFailed(&TypedEventHandler::new(
         move |_, how: Ref<MediaPlayerFailedEventArgs>| {
             let how = how.ok()?;
-            let why = match how.Error()? {
-                MediaPlayerError::SourceNotSupported | MediaPlayerError::DecodingError => {
-                    "Windows cannot play this kind of file.".into()
-                }
-                _ => how.ExtendedErrorCode()?.message(),
-            };
-            let _ = failed.send(Wake::Failed(why));
+            let _ = failed.send(Wake::Failed(failure(how.Error()?, how.ExtendedErrorCode()?)));
             Ok(())
         },
     ))?;
@@ -229,6 +226,26 @@ fn listen(wake: &Sender<Wake>, player: &MediaPlayer, keys: &SystemMediaTransport
         },
     ))?;
     Ok(())
+}
+
+fn failure(kind: MediaPlayerError, code: HRESULT) -> Told {
+    if [
+        MF_E_NO_AUDIO_PLAYBACK_DEVICE,
+        MF_E_AUDIO_PLAYBACK_DEVICE_INVALIDATED,
+        MF_E_AUDIO_SERVICE_NOT_RUNNING,
+    ]
+    .contains(&code)
+    {
+        return Told::NoSound;
+    }
+    let why = match kind {
+        MediaPlayerError::SourceNotSupported | MediaPlayerError::DecodingError => {
+            "Windows cannot play this file.".into()
+        }
+        _ => code.message(),
+    };
+    // The code, for whoever looks it up.
+    Told::Failed(format!("{why} (0x{:08X})", code.0))
 }
 
 fn open(player: &MediaPlayer, keys: &SystemMediaTransportControls, song: &Song) -> Result<()> {

@@ -273,7 +273,10 @@ fn hear(number: u64, told: Told) {
         Told::Failed(why) => {
             let goes = advance(&music, |m| {
                 let name = m.queue.now().map_or(String::new(), |s| s.title.clone());
-                m.refused = Some(format!("“{name}” does not play. {why}"));
+                // The first of those that fail in a row says the most.
+                if m.failed == 0 {
+                    m.refused = Some(format!("“{name}” does not play. {why}"));
+                }
                 m.failed += 1;
                 m.failed < m.queue.len() && m.queue.step(true, m.repeat)
             });
@@ -282,6 +285,13 @@ fn hear(number: u64, told: Told) {
             } else {
                 now().update(|n| n.playing = false);
             }
+        }
+        Told::NoSound => {
+            music.update(|m| {
+                m.refused =
+                    Some("Nothing to hear it with: Windows finds no loudspeaker or headphones.".into());
+            });
+            now().update(|n| n.playing = false);
         }
         Told::Order(Order::Next) => step(true),
         Told::Order(Order::Previous) => step(false),

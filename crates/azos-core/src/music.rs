@@ -297,6 +297,8 @@ pub enum Told {
     },
     Ended,
     Failed(String),
+    /// Nothing to hear any song with: the next one would fail too.
+    NoSound,
     /// From the keys of the keyboard, a headset or the bar.
     Order(Order),
 }
