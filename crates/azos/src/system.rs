@@ -354,11 +354,23 @@ pub fn minimize(window: WindowId) {
     let _ = told("the window", windows::minimize(window));
 }
 
-/// A press on a title bar that AzOS draws: its window moves with the pointer.
-pub fn grab(window: WindowId) {
-    // After Veka is done with the press, which it holds.
+// A press on a title bar that AzOS draws, in order, each after Veka is done with what it holds.
+
+pub fn press(window: WindowId) {
     run_on_main_thread(move || {
-        let _ = told("the window", windows::grab(window));
+        let _ = told("the window", windows::press(window));
+    });
+}
+
+pub fn drag(window: WindowId) {
+    run_on_main_thread(move || {
+        let _ = told("the window", windows::drag(window));
+    });
+}
+
+pub fn let_go(window: WindowId) {
+    run_on_main_thread(move || {
+        let _ = told("the window", windows::let_go(window));
     });
 }
 
