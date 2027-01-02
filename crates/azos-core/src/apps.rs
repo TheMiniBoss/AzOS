@@ -8,6 +8,7 @@ const WINDOWS_SETTINGS: &str =
 /// Those of AzOS, which have no line in the Start menu of Windows.
 pub const SETTINGS: &str = "AzOS.Settings";
 pub const FILES: &str = "AzOS.Files";
+pub const TASKS: &str = "AzOS.Tasks";
 
 /// An app of the Start menu: a desktop program or a Store app.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,11 +37,13 @@ pub fn with_ours(mut apps: Vec<App>, program: Option<String>) -> Vec<App> {
     if let Some(app) = windows.filter(|app| !app.name.contains("Windows")) {
         app.name = format!("Windows {}", app.name);
     }
-    apps.extend([(SETTINGS, "Settings"), (FILES, "Files")].map(|(id, name)| App {
-        id: id.into(),
-        name: name.into(),
-        program: program.clone(),
-    }));
+    apps.extend(
+        [(SETTINGS, "Settings"), (FILES, "Files"), (TASKS, "Tasks")].map(|(id, name)| App {
+            id: id.into(),
+            name: name.into(),
+            program: program.clone(),
+        }),
+    );
     tidy(apps)
 }
 
