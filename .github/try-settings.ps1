@@ -1,5 +1,6 @@
 # Opens the Settings of AzOS, changes the theme of Windows from them and takes pictures.
 $ErrorActionPreference = 'Stop'
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', '.github/watch.ps1', $PID -NoNewWindow
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Name Try -Namespace AzOS -MemberDefinition @'
 public struct POINT { public int x, y; }

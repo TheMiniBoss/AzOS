@@ -1,5 +1,6 @@
 # Opens the Tasks of AzOS, looks for a program there and ends it, and checks that it did.
 $ErrorActionPreference = 'Stop'
+Start-Process pwsh -ArgumentList '-NoProfile', '-File', '.github/watch.ps1', $PID -NoNewWindow
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type -Name Try -Namespace AzOS -MemberDefinition @'
 public struct POINT { public int x, y; }
