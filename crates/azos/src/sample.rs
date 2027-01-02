@@ -7,7 +7,7 @@ use azos_core::apps::{App, Icon, with_ours};
 use azos_core::buttons::{Buttons, Kind, SIDE};
 use azos_core::clock::Clock;
 use azos_core::dock::Click;
-use azos_core::edge::Edge;
+use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job, Moment};
 use azos_core::media::{Can, Media, Order};
 use azos_core::settings::{
@@ -557,6 +557,47 @@ pub fn read_picture(path: &Path) -> Result<(Icon, (u32, u32)), String> {
         rgba: read.pixels.to_vec(),
     };
     Ok((icon, (read.width, read.height)))
+}
+
+pub fn pointed() -> usize {
+    0
+}
+
+/// The colors of the sample, with two windows.
+pub fn still(screen: &Screen) -> Option<(Icon, Vec<Area>)> {
+    let side = |points: f32| (points * screen.scale).round() as i32;
+    let (width, height) = (side(screen.frame.width()), side(screen.frame.height()));
+    let window = |left, top, right, bottom| Area {
+        left: width * left / 10,
+        top: height * top / 10,
+        right: width * right / 10,
+        bottom: height * bottom / 10,
+    };
+    let windows = vec![window(1, 2, 5, 7), window(4, 1, 9, 6)];
+    let all = windows.clone();
+    let drawn = picture(width, height, move |x, y| {
+        let inside = |w: &Area| (w.left..w.right).contains(&x) && (w.top..w.bottom).contains(&y);
+        match all.iter().position(inside) {
+            Some(i) => [250 - 60 * i as u8, 250, (x / 8 % 250) as u8, 255],
+            None => [40, (y / 8 % 250) as u8, 190, 255],
+        }
+    });
+    Some((drawn, windows))
+}
+
+pub fn owner(_: &str) -> Option<isize> {
+    None
+}
+
+/// Not a real PNG: only to see where it goes.
+pub fn keep_still(picture: &Icon, _: Option<isize>) -> Result<PathBuf, String> {
+    let [_, _, _, _, pictures, ..] = places();
+    let folder = pictures.ok_or("no Pictures folder")?.join("Screenshots");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let name = azos_core::capture::name(&Clock::default());
+    let path = folder.join(format!("{name}.png"));
+    std::fs::write(&path, format!("{} x {}", picture.width, picture.height)).map_err(|e| e.to_string())?;
+    Ok(path)
 }
 
 pub fn open_file(path: PathBuf) {

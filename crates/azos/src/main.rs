@@ -5,6 +5,7 @@
 mod buttons;
 mod calculator;
 mod calendar;
+mod capture;
 mod desktop;
 mod files;
 mod hiding;
@@ -111,6 +112,7 @@ fn main() {
                     photos::start(&started);
                     notes::start(&started);
                     calculator::start(&started);
+                    capture::start(&started);
                 })
             },
         )
@@ -137,8 +139,11 @@ fn main() {
             move || views::previews(previews.clone()),
         )
         .on_screens_change(place::update);
+    // After the bar and the Dock: the first window counts more than the others.
     let result = (1..place::MOST)
-        .fold(app, |app, rank| on_screen(app, &others, rank))
+        .fold(capture::declare(app, shell), |app, rank| {
+            on_screen(app, &others, rank)
+        })
         .run();
     system::stop();
     if let Err(e) = result {

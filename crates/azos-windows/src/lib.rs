@@ -5,6 +5,7 @@ pub mod apps;
 pub mod behind;
 pub mod buttons;
 mod canvas;
+pub mod capture;
 pub mod clock;
 mod com;
 pub mod desktop;
