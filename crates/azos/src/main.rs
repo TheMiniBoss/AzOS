@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod buttons;
+mod calendar;
 mod desktop;
 mod files;
 mod overview;
@@ -64,7 +65,7 @@ fn main() {
     let desktop = Shared::new(Desktop::default());
     let (bar, dock, started) = (desktop.clone(), desktop.clone(), desktop.clone());
     let (start, quick, previews) = (desktop.clone(), desktop.clone(), desktop.clone());
-    let all = desktop.clone();
+    let (all, month) = (desktop.clone(), desktop.clone());
     let others = desktop;
     let app = App::new();
     let width = screens()
@@ -74,56 +75,58 @@ fn main() {
     // From the launch: the way Veka draws depends on it.
     let live = screens().iter().any(system::is_live);
 
-    let app = tasks::declare(files::declare(settings::declare(
-        buttons::declare(app, &others),
-        &others,
-    )))
-    .app_id(ID)
-    // The start panel is a grid of apps: each one is a button.
-    .design_allow(["VG-MODERN-04"])
-    .activation_policy(ActivationPolicy::Accessory)
-    .window_with(
-        shell("bar", "AzOS bar", Size::new(width, BAR))
-            .activates(false)
-            .visible(look.bar.is_some())
-            .capture_behind(live),
-        move || views::bar(bar.clone(), 0).on_appear(|| place::update(&screens())),
-    )
-    .window_with(
-        shell("dock", "AzOS Dock", Size::new(width, look.dock + look.above))
-            .activates(false)
-            .capture_behind(live),
-        move || {
-            let started = started.clone();
-            views::dock(dock.clone(), 0).on_appear(move || {
-                place::update(&screens());
-                system::start(&started);
-                buttons::start(&started);
-                settings::start(&started);
-                files::start(&started);
-                tasks::start(&started);
-            })
-        },
-    )
-    .window_with(
-        shell(Panel::Start.window(), "AzOS start", look.start).visible(false),
-        move || views::start(start.clone()),
-    )
-    .window_with(
-        shell(Panel::Quick.window(), "AzOS quick settings", theme::QUICK).visible(false),
-        move || views::quick(quick.clone()),
-    )
-    .window_with(
-        shell(overview::WINDOW, "AzOS windows", theme::QUICK).visible(false),
-        move || overview::view(all.clone()),
-    )
-    .window_with(
-        shell(preview::WINDOW, "AzOS previews", theme::PREVIEW)
-            .activates(false)
-            .visible(false),
-        move || views::previews(previews.clone()),
-    )
-    .on_screens_change(place::update);
+    let app = settings::declare(buttons::declare(app, &others), &others);
+    let app = tasks::declare(files::declare(app))
+        .app_id(ID)
+        // The start panel is a grid of apps: each one is a button.
+        .design_allow(["VG-MODERN-04"])
+        .activation_policy(ActivationPolicy::Accessory)
+        .window_with(
+            shell("bar", "AzOS bar", Size::new(width, BAR))
+                .activates(false)
+                .visible(look.bar.is_some())
+                .capture_behind(live),
+            move || views::bar(bar.clone(), 0).on_appear(|| place::update(&screens())),
+        )
+        .window_with(
+            shell("dock", "AzOS Dock", Size::new(width, look.dock + look.above))
+                .activates(false)
+                .capture_behind(live),
+            move || {
+                let started = started.clone();
+                views::dock(dock.clone(), 0).on_appear(move || {
+                    place::update(&screens());
+                    system::start(&started);
+                    buttons::start(&started);
+                    settings::start(&started);
+                    files::start(&started);
+                    tasks::start(&started);
+                })
+            },
+        )
+        .window_with(
+            shell(Panel::Start.window(), "AzOS start", look.start).visible(false),
+            move || views::start(start.clone()),
+        )
+        .window_with(
+            shell(Panel::Quick.window(), "AzOS quick settings", theme::QUICK).visible(false),
+            move || views::quick(quick.clone()),
+        )
+        .window_with(
+            shell(Panel::Calendar.window(), "AzOS calendar", theme::CALENDAR).visible(false),
+            move || calendar::view(month.clone()),
+        )
+        .window_with(
+            shell(overview::WINDOW, "AzOS windows", theme::QUICK).visible(false),
+            move || overview::view(all.clone()),
+        )
+        .window_with(
+            shell(preview::WINDOW, "AzOS previews", theme::PREVIEW)
+                .activates(false)
+                .visible(false),
+            move || views::previews(previews.clone()),
+        )
+        .on_screens_change(place::update);
     let result = (1..place::MOST)
         .fold(app, |app, rank| on_screen(app, &others, rank))
         .run();

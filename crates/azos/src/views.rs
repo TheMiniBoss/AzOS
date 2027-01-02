@@ -2,6 +2,7 @@
 
 use azos_core::apps::{App, SETTINGS, search};
 use azos_core::dock::{Click, Item};
+use azos_core::media::{Media, Order};
 use azos_core::status::{Battery, Network, Sound, Status};
 use azos_core::windows::WindowId;
 use veka::graphics::CornerRadii;
@@ -22,7 +23,7 @@ pub fn fill() -> Flex {
 }
 
 /// The root of a window: its theme, and what its matter bends.
-fn root(content: Element, under: Under) -> Element {
+pub fn root(content: Element, under: Under) -> Element {
     let Under::Picture(behind) = under else {
         return content.theme(theme::theme());
     };
@@ -90,7 +91,8 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
             Spacer(),
             HStack![spacing: 0;
                 windows(&desktop, rank, open),
-                corner(&desktop, rank, status, Text(clock), open),
+                quick_opener(&desktop, rank, status, open),
+                clock_opener(&desktop, rank, Text(clock), open),
             ],
         ]
         .font(Font::Footnote)
@@ -118,24 +120,45 @@ fn windows(desktop: &Shared<Desktop>, rank: usize, open: Option<(Panel, usize)>)
         .frame(30, 24)
 }
 
-/// What opens the quick settings: the state of the computer and the clock.
-fn corner(
+/// The state of the computer, which opens the quick settings.
+fn quick_opener(
     desktop: &Shared<Desktop>,
     rank: usize,
     status: Option<Status>,
+    open: Option<(Panel, usize)>,
+) -> Element {
+    let content = status.map_or_else(|| SystemImage("slider.horizontal.3"), symbols);
+    opener(desktop, (Panel::Quick, rank), open, content, "Quick settings")
+}
+
+/// The clock, which opens the calendar.
+fn clock_opener(
+    desktop: &Shared<Desktop>,
+    rank: usize,
     clock: Element,
     open: Option<(Panel, usize)>,
 ) -> Element {
-    let content = HStack![spacing: Spacing::Medium;
-        status.map_or_else(|| HStack![].into_element(), symbols),
-        clock,
-    ]
-    .padding_hv(Spacing::Small, 0.0)
-    .frame_flex(Flex::new(), fill());
+    opener(desktop, (Panel::Calendar, rank), open, clock, "Calendar")
+}
+
+/// What opens a panel from the corner.
+fn opener(
+    desktop: &Shared<Desktop>,
+    of: (Panel, usize),
+    open: Option<(Panel, usize)>,
+    content: Element,
+    name: &str,
+) -> Element {
+    let content = content
+        .padding_hv(Spacing::Small, 0.0)
+        .frame_flex(Flex::new(), fill());
     let desktop = desktop.clone();
-    let on = open == Some((Panel::Quick, rank));
-    plain(content, on, 8.0, move || toggle(&desktop, Panel::Quick, rank))
-        .accessibility_label("Quick settings")
+    plain(content, open == Some(of), 8.0, move || {
+        toggle(&desktop, of.0, of.1)
+    })
+    .accessibility_label(name)
+    // The least room around it.
+    .control_size(ControlSize::Mini)
 }
 
 fn symbols(status: Status) -> Element {
@@ -249,7 +272,8 @@ pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
             let corner = HStack![
                 Spacer(),
                 windows(&desktop, rank, open),
-                corner(&desktop, rank, status, time.into_element(), open),
+                quick_opener(&desktop, rank, status, open),
+                clock_opener(&desktop, rank, time.into_element(), open),
             ]
             .font(Font::Footnote)
             .padding_hv(Spacing::Small, 4.0);
@@ -694,10 +718,11 @@ pub fn version() -> String {
 
 pub fn quick(desktop: Shared<Desktop>) -> Element {
     component(move || {
-        let (status, clock, behind, update) =
-            desktop.with(|d| (d.status, d.clock, d.screen.clone(), d.update));
+        let (status, clock, behind, update, media) =
+            desktop.with(|d| (d.status, d.clock, d.screen.clone(), d.update, d.media.clone()));
         let mut tiles = Vec::new();
-        let mut volume = HStack![].into_element();
+        // Only what there is: an empty part would leave its space.
+        let mut parts = Vec::new();
         if let Some(status) = status {
             let (symbol, name) = network(status.network);
             tiles.push(fact(symbol, "Network", name.into()));
@@ -709,10 +734,11 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
                     format!("{}%", battery.level),
                 ));
             }
-            if let Some(sound) = status.sound {
-                volume = theme::tile(slider(&desktop, sound));
-            }
+            parts.push(row(tiles, Spacing::Small));
+            parts.extend(status.sound.map(|sound| theme::tile(slider(&desktop, sound))));
         }
+        parts.extend(media.map(playing));
+        parts.extend(update.then(new_version));
         let style = Bind::new(theme::style, place::use_style);
         let settings = desktop.clone();
         let close = desktop.clone();
@@ -726,9 +752,7 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
                 round("gearshape", "Settings", move || launch(&settings, SETTINGS)),
                 round("lock", "Lock", || system::power(Power::Lock)),
             ],
-            row(tiles, Spacing::Small),
-            volume,
-            if update { new_version() } else { HStack![].into_element() },
+            stack(Axis::Vertical, Spacing::Medium, parts),
             Spacer(),
             Picker("Style", style, theme::STYLES.map(|s| (s, s.look().name))),
         ]
@@ -740,6 +764,57 @@ pub fn quick(desktop: Shared<Desktop>) -> Element {
         });
         root(panel, Under::Picture(behind))
     })
+}
+
+/// What an app plays, and how to go on.
+fn playing((media, cover): (Media, Option<ImageData>)) -> Element {
+    const COVER: f32 = 44.0;
+    let radius = Shape::RoundedRectangle(CornerRadii::all(8.0));
+    let cover = match cover {
+        Some(cover) => Image(cover).resizable().frame(COVER, COVER).corner_radius(8.0),
+        None => SystemImage("music.note")
+            .frame(COVER, COVER)
+            .background_shape(Token::Foreground.quaternary(), radius),
+    };
+    let title = if media.title.is_empty() {
+        "Unknown title".into()
+    } else {
+        media.title
+    };
+    let artist = if media.artist.is_empty() {
+        HStack![].into_element()
+    } else {
+        let artist = Text(media.artist).font(Font::Footnote).line_limit(1);
+        artist.foreground(Token::Foreground.secondary())
+    };
+    let (symbol, name) = if media.playing {
+        ("pause", "Pause")
+    } else {
+        ("play", "Play")
+    };
+    let can = media.can;
+    let orders = [
+        (can.previous, "backward.end", "Previous", Order::Previous),
+        (can.toggle, symbol, name, Order::Toggle),
+        (can.next, "forward.end", "Next", Order::Next),
+    ];
+    let orders = orders
+        .into_iter()
+        .filter(|(can, ..)| *can)
+        .map(|(_, symbol, name, order)| round(symbol, name, move || system::ask(order)));
+    let content = HStack![spacing: Spacing::Small;
+        cover,
+        VStack![alignment: Alignment::Leading, spacing: 0;
+            Text(title).font_weight(Weight::Medium).line_limit(1),
+            artist,
+        ]
+            .frame_flex(fill(), Flex::new())
+            .frame_alignment(Alignment2D::LEADING),
+        stack(Axis::Horizontal, 0.0, orders.collect()),
+    ]
+    .padding(Spacing::Medium)
+    .frame_flex(fill(), Flex::new());
+    theme::tile(content)
 }
 
 /// Without a click, it takes its place the next time AzOS starts.
@@ -754,7 +829,7 @@ fn new_version() -> Element {
     theme::tile(content)
 }
 
-fn round(symbol: &str, name: &str, action: impl FnMut() + 'static) -> Element {
+pub fn round(symbol: &str, name: &str, action: impl FnMut() + 'static) -> Element {
     plain(
         SystemImage(symbol).font(Font::Title3).frame(36, 36),
         false,

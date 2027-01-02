@@ -10,6 +10,7 @@ pub fn now() -> Clock {
         weekday: time.wDayOfWeek,
         day: time.wDay,
         month: time.wMonth,
+        year: time.wYear,
         hour: time.wHour,
         minute: time.wMinute,
     }
