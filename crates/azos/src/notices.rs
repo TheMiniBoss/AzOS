@@ -47,27 +47,27 @@ impl Kept {
 
 pub fn told(desktop: &Shared<Desktop>, now: Option<Vec<Note>>) {
     desktop.update(|d| {
-        d.notes.list = now;
-        d.notes.look(d.notes.looks);
+        d.notices.list = now;
+        d.notices.look(d.notices.looks);
     });
     resize(desktop, Panel::Calendar, size(desktop));
 }
 
 /// The size of the calendar with them.
 pub fn size(desktop: &Shared<Desktop>) -> Size {
-    desktop.with(|d| theme::calendar(d.notes.list.as_ref().map(Vec::len)))
+    desktop.with(|d| theme::calendar(d.notices.list.as_ref().map(Vec::len)))
 }
 
 pub fn view(desktop: &Shared<Desktop>) -> Element {
-    let Some(list) = desktop.with(|d| d.notes.list.clone()) else {
-        return title("Allow", || system::ask_notes(Ask::Access));
+    let Some(list) = desktop.with(|d| d.notices.list.clone()) else {
+        return title("Allow", || system::ask_notices(Ask::Access));
     };
     if list.is_empty() {
         return HStack![].into_element();
     }
     let notes = list.into_iter().map(|note| one(desktop, note)).collect();
     VStack![spacing: 0;
-        title("Clear all", || system::ask_notes(Ask::Clear)),
+        title("Clear all", || system::ask_notices(Ask::Clear)),
         ScrollView![stack(Axis::Vertical, theme::PREVIEW_GAP, notes)].frame_flex(fill(), fill()),
     ]
     .frame_flex(fill(), fill())
@@ -129,14 +129,14 @@ fn one(desktop: &Shared<Desktop>, note: Note) -> Element {
     let open = plain(theme::tile(content), false, theme::look().corners[1], move || {
         show(&desktop, None);
         desktop::go_to(&desktop, &app);
-        system::ask_notes(Ask::Remove(id));
+        system::ask_notices(Ask::Remove(id));
     })
     .control_size(ControlSize::Mini);
     let cross = plain(
         SystemImage("xmark").font(Font::Caption).frame(22, 22),
         false,
         11.0,
-        move || system::ask_notes(Ask::Remove(id)),
+        move || system::ask_notices(Ask::Remove(id)),
     )
     .accessibility_label("Remove")
     .help("Remove")

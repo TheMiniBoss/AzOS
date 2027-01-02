@@ -14,7 +14,7 @@ use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
 use crate::{
-    buttons, files, hiding, notes, overview, photos, place, preview, settings, system, tasks, theme,
+    buttons, files, hiding, notices, overview, photos, place, preview, settings, system, tasks, theme,
 };
 
 #[derive(Default)]
@@ -27,7 +27,7 @@ pub struct Desktop {
     pub clock: Clock,
     /// What an app plays, and its cover.
     pub media: Option<(Media, Option<ImageData>)>,
-    pub notes: notes::Kept,
+    pub notices: notices::Kept,
     /// The panel that is open, and on which screen.
     pub open: Option<(Panel, usize)>,
     /// The apps the user pinned; `None` until the first change.
@@ -230,7 +230,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
             d.hiding.behind = Some((rank, screen.clone()));
         }
         d.open = panel;
-        d.notes
+        d.notices
             .look(panel.is_some_and(|(panel, _)| panel == Panel::Calendar));
         if panel.is_some() {
             d.screen = screen;
@@ -242,7 +242,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
                 Panel::Start => theme::start_frame(place.free),
                 Panel::Overview => place.free,
                 Panel::Quick => theme::corner_frame(place.free, quick_size(desktop)),
-                Panel::Calendar => theme::corner_frame(place.free, notes::size(desktop)),
+                Panel::Calendar => theme::corner_frame(place.free, notices::size(desktop)),
             };
             set_window_frame_on(panel.window(), &place.screen, frame);
         }

@@ -139,7 +139,7 @@ fn clock_opener(
     open: Option<(Panel, usize)>,
 ) -> Element {
     let mut parts = vec![clock];
-    if desktop.with(|d| d.notes.unseen()) {
+    if desktop.with(|d| d.notices.unseen()) {
         parts.push(Circle().fill(Token::Tint).frame(7, 7).into_element());
     }
     let content = row(parts, Spacing::Small);

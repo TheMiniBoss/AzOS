@@ -23,7 +23,7 @@ use veka::prelude::*;
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key,
 };
-use crate::{hiding, notes, place, settings, tasks};
+use crate::{hiding, notices, place, settings, tasks};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -107,12 +107,12 @@ pub fn start(desktop: &Shared<Desktop>) {
         },
     };
     play(desktop, Some(media));
-    notes::told(desktop, sample_notes());
+    notices::told(desktop, sample_notices());
 }
 
-/// As many as `AZOS_NOTES` says; none when Windows does not allow it.
-fn sample_notes() -> Option<Vec<Note>> {
-    let count = std::env::var("AZOS_NOTES").map_or(Some(0), |n| n.parse().ok())?;
+/// As many as `AZOS_NOTICES` says; none when Windows does not allow it.
+fn sample_notices() -> Option<Vec<Note>> {
+    let count = std::env::var("AZOS_NOTICES").map_or(Some(0), |n| n.parse().ok())?;
     let at = Clock {
         weekday: 5,
         day: 1,
@@ -450,7 +450,7 @@ pub fn set_muted(muted: bool) {
     println!("mute: {muted}");
 }
 
-pub fn ask_notes(ask: Ask) {
+pub fn ask_notices(ask: Ask) {
     println!("{ask:?}");
 }
 

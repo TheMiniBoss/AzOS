@@ -40,7 +40,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{files, hiding, notes, photos, settings, tasks};
+use crate::{files, hiding, notices, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -59,7 +59,7 @@ struct Running {
     _shortcuts: Option<Shortcuts>,
     win_key: Option<WinKey>,
     buttons: Option<Overlay>,
-    notes: Option<mpsc::Sender<Ask>>,
+    notices: Option<mpsc::Sender<Ask>>,
 }
 
 thread_local! {
@@ -115,8 +115,8 @@ pub fn start(desktop: &Shared<Desktop>) {
     let remote = desktop.remote();
     let status = status::Watcher::new(move |now| remote.update(move |d| d.status = Some(now)));
     media::follow(|now| on_main(move |desktop| play(desktop, now)));
-    let asks = notifications::follow(|now| on_main(move |desktop| notes::told(desktop, now)));
-    RUNNING.with_borrow_mut(|r| r.notes = Some(asks));
+    let asks = notifications::follow(|now| on_main(move |desktop| notices::told(desktop, now)));
+    RUNNING.with_borrow_mut(|r| r.notices = Some(asks));
     let shortcuts = shortcut();
     let uses_win_key = saved_win_key();
     desktop.update(|d| d.win_key = uses_win_key);
@@ -742,8 +742,8 @@ pub fn open_page(page: &'static str) {
 }
 
 /// What the user wants of the notifications.
-pub fn ask_notes(ask: Ask) {
-    RUNNING.with_borrow(|r| r.notes.as_ref().map(|notes| notes.send(ask)));
+pub fn ask_notices(ask: Ask) {
+    RUNNING.with_borrow(|r| r.notices.as_ref().map(|notes| notes.send(ask)));
 }
 
 /// Whether AzOS quits for its update.
