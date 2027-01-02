@@ -13,6 +13,7 @@ use azos_core::files::{
     Entry, Job, Way, by_name, can_take, free_name, in_order, name_of, refusal, same_drive, size, steps,
     summary,
 };
+use azos_core::music::is_song;
 use azos_core::photos::is_picture;
 use veka::foundation::{DropOperation, Key as Press, Modifiers};
 use veka::graphics::CornerRadii;
@@ -26,7 +27,7 @@ use veka::ui::views::{
 use crate::desktop::Desktop;
 use crate::settings::{note, quiet, symbol};
 use crate::views::fill;
-use crate::{notes, photos, pictures, system, theme};
+use crate::{music, notes, photos, pictures, system, theme};
 
 /// The name of its window.
 pub const WINDOW: &str = "files";
@@ -318,6 +319,8 @@ fn open_entry(files: &Shared<Files>, entry: &Entry) {
         go(files, entry.path.clone());
     } else if is_picture(entry) {
         photos::open_on(&entry.path);
+    } else if is_song(entry) {
+        music::open_on(&entry.path);
     } else if notes::is_note(entry) {
         notes::open_on(vec![entry.path.clone()]);
     } else {

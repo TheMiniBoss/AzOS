@@ -2,6 +2,7 @@
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc;
 
 use azos_core::apps::{App, Icon, with_ours};
 use azos_core::buttons::{Buttons, Kind, SIDE};
@@ -10,6 +11,7 @@ use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job, Moment};
 use azos_core::media::{Can, Media, Order};
+use azos_core::music::{Ask as ToPlayer, Song, Told};
 use azos_core::notifications::{Ask, Note};
 use azos_core::settings::{
     Change, Computer, Devices, Display, Drive, From, Idle, Keys, Mode, Pointer, Power as Idles, Program,
@@ -699,4 +701,55 @@ pub fn copied_files() -> Option<(Vec<PathBuf>, bool)> {
 
 pub fn forget_files() {
     COPIED.set(None);
+}
+
+/// Named by its file, `Artist - Title.mp3`, and its folder.
+pub fn song(path: &Path) -> Song {
+    let mut song = Song::of(path);
+    if let Some((artist, title)) = song.title.clone().split_once(" - ") {
+        (song.artist, song.title) = (artist.into(), title.into());
+        song.album = path
+            .parent()
+            .and_then(Path::file_name)
+            .map_or(String::new(), |name| name.to_string_lossy().into_owned());
+        song.length = 20_000 + 7_000 * song.title.len() as u64;
+    }
+    song
+}
+
+/// Plays without a sound. A file called "broken" does not play.
+pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<ToPlayer> {
+    const STEP: u64 = 250;
+    let (ask, asked) = mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut number, mut at, mut length, mut playing) = (0, 0, 0, false);
+        loop {
+            match asked.recv_timeout(std::time::Duration::from_millis(STEP)) {
+                Ok(ToPlayer::Open(to, song)) => {
+                    (number, at, length, playing) = (to, 0, song.length.max(5_000), true);
+                    if song.title.contains("broken") {
+                        playing = false;
+                        tell(
+                            number,
+                            Told::Failed("Windows cannot play this kind of file.".into()),
+                        );
+                    }
+                }
+                Ok(ToPlayer::Play(on)) => playing = on,
+                Ok(ToPlayer::Seek(to)) => at = to.min(length),
+                Ok(ask) => println!("player: {ask:?}"),
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                Err(mpsc::RecvTimeoutError::Timeout) if playing => {
+                    at += STEP;
+                    if at >= length {
+                        (at, playing) = (length, false);
+                        tell(number, Told::Ended);
+                    }
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            }
+            tell(number, Told::At { at, length, playing });
+        }
+    });
+    ask
 }

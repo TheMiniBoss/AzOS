@@ -14,8 +14,8 @@ use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
 use crate::{
-    alarms, buttons, calculator, capture, files, hiding, notes, notices, overview, photos, place, preview,
-    settings, system, tasks, theme,
+    alarms, buttons, calculator, capture, files, hiding, music, notes, notices, overview, photos, place,
+    preview, settings, system, tasks, theme,
 };
 
 #[derive(Default)]
@@ -202,6 +202,7 @@ pub fn click(desktop: &Shared<Desktop>, click: Click) {
         Click::Launch(app) if app == apps::FILES => files::open(),
         Click::Launch(app) if app == apps::TASKS => tasks::open(),
         Click::Launch(app) if app == apps::PHOTOS => photos::open(),
+        Click::Launch(app) if app == apps::MUSIC => music::open(),
         Click::Launch(app) if app == apps::NOTES => notes::open(),
         Click::Launch(app) if app == apps::CALCULATOR => calculator::open(),
         Click::Launch(app) if app == apps::CLOCK => alarms::open(),

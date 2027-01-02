@@ -111,3 +111,10 @@ The examples are wishes, not an existing API. Tick an item once it is done in Ve
 - **Example**: `TextEditor(text).text_selection(found)` scrolls to `found` when the app changes it, and draws it in gray
   without the focus.
 - **Urgency**: blocking for Find and Replace in Notes, which AzOS does not have for now.
+
+### [ ] 17. Choose a folder
+- **What is missing**: `.file_importer` only opens files. `choose_folder_dialog` exists in `veka-platform-windows`, and no view
+  can ask for it. Seen in 0.127.10.
+- **Why**: songs or pictures kept elsewhere than in the Music and Pictures folders, for the Music and Photos apps.
+- **Example**: `.file_importer(shown, vec![ContentType::folder()], false, |folders| …)`, as SwiftUI does with `.folder`.
+- **Urgency**: not blocking (a file opened from Files brings the others of its folder).

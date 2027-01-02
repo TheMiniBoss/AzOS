@@ -11,6 +11,7 @@ pub mod edge;
 pub mod files;
 pub mod hiding;
 pub mod media;
+pub mod music;
 pub mod notes;
 pub mod notifications;
 pub mod overview;

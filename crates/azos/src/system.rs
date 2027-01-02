@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use std::path::{Path, PathBuf};
 
-use azos_core::apps::{CALCULATOR, CLOCK, FILES, Icon, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
+use azos_core::apps::{CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PHOTOS, SETTINGS, TASKS, with_ours};
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
@@ -40,7 +40,7 @@ use crate::desktop::{
     toggle,
 };
 use crate::place::{self, Place};
-use crate::{alarms, calculator, capture, files, hiding, notes, notices, photos, settings, tasks};
+use crate::{alarms, calculator, capture, files, hiding, music, notes, notices, photos, settings, tasks};
 
 const ICON: u32 = 128;
 
@@ -628,11 +628,12 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 7] = [
+const OUR_APPS: [(&str, &str); 8] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
+    (music::WINDOW, MUSIC),
     (notes::WINDOW, NOTES),
     (calculator::WINDOW, CALCULATOR),
     (alarms::WINDOW, CLOCK),
@@ -756,6 +757,10 @@ pub fn keep_still(picture: &Icon, owner: Option<isize>) -> Result<PathBuf, Strin
 }
 
 pub use azos_windows::clock::{now as clock, ring};
+
+// The music
+
+pub use azos_windows::music::{player, song};
 
 // The tasks
 
