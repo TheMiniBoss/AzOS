@@ -13,7 +13,7 @@ use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{buttons, files, overview, place, preview, settings, system, tasks, theme};
+use crate::{buttons, files, hiding, overview, place, preview, settings, system, tasks, theme};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -45,6 +45,7 @@ pub struct Desktop {
     /// What was on screen when the panel opened.
     pub screen: Option<Behind>,
     pub preview: Option<preview::Shown>,
+    pub hiding: hiding::Kept,
     pub settings: settings::Kept,
     /// A new version of AzOS waits for a restart.
     pub update: bool,
@@ -209,6 +210,10 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
         _ => system::behind_panel(rank),
     });
     desktop.update(|d| {
+        // It comes with the panel, over the same picture.
+        if let Some((_, rank)) = panel.filter(|(_, rank)| !d.dock_out(*rank)) {
+            d.hiding.behind = Some((rank, screen.clone()));
+        }
         d.open = panel;
         if panel.is_some() {
             d.screen = screen;

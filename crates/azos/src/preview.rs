@@ -99,7 +99,7 @@ fn set(desktop: &Shared<Desktop>, icon: Option<(String, Icon)>) {
                 _ => system::behind_panel(rank),
             };
             desktop.update(|d| d.preview = Some(Shown { key, icon, behind }));
-            if let Some(Place { screen, free }) = place::of(rank) {
+            if let Some(Place { screen, free, .. }) = place::of(rank) {
                 let frame = theme::preview_frame(free, free.x() + center, windows.len());
                 set_window_frame_on(WINDOW, &screen, frame);
             }

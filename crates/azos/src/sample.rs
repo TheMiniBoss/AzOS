@@ -22,7 +22,7 @@ use veka::prelude::*;
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key,
 };
-use crate::{files, place, settings, tasks};
+use crate::{files, hiding, place, settings, tasks};
 
 pub fn start(desktop: &Shared<Desktop>) {
     keep(desktop);
@@ -350,6 +350,26 @@ pub fn reserve(screen: &Screen, _: &str, edge: Edge, height: f32) -> Rect {
         })
     });
     Rect::new(f.x(), y, f.width(), height)
+}
+
+pub fn along(screen: &Screen, name: &str, height: f32) -> Rect {
+    reserve(screen, name, Edge::Bottom, height)
+}
+
+/// The rank of the screen whose edge has the pointer is in the file that `AZOS_EDGE` names.
+pub fn watch_edge() {
+    let Some(file) = std::env::var_os("AZOS_EDGE") else {
+        return;
+    };
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            let near = std::fs::read_to_string(&file)
+                .ok()
+                .and_then(|n| n.trim().parse().ok());
+            on_main(move |desktop| hiding::near(desktop, near));
+        }
+    });
 }
 
 pub fn release(_: &str) {}

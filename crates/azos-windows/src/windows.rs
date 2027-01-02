@@ -18,7 +18,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent, WINEVENTPROC};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetDoubleClickTime, ReleaseCapture, VK_LBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, GetDoubleClickTime, ReleaseCapture, VIRTUAL_KEY, VK_LBUTTON, VK_RBUTTON,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -187,7 +187,9 @@ pub fn fullscreen() -> Option<Area> {
             && window.top <= screen.top
             && window.right >= screen.right
             && window.bottom >= screen.bottom;
-        covers.then_some(screen)
+        // The frame of a maximized window goes past the edges.
+        let maximized = IsZoomed(hwnd).as_bool() && window.left < screen.left;
+        (covers && !maximized).then_some(screen)
     }
 }
 
@@ -436,6 +438,14 @@ pub fn menu(window: WindowId) -> Result<()> {
         let _ = SetForegroundWindow(hwnd);
         PostMessageW(Some(hwnd), WM_POPUPSYSTEMMENU, WPARAM(0), place(at))
     }
+}
+
+/// Where the pointer is, and whether a button of the mouse is down.
+pub fn mouse() -> Option<((i32, i32), bool)> {
+    let at = pointer().ok()?;
+    // SAFETY: a plain read.
+    let down = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(key.0.into()) } < 0;
+    Some(((at.x, at.y), down(VK_LBUTTON) || down(VK_RBUTTON)))
 }
 
 fn pointer() -> Result<POINT> {

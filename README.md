@@ -37,6 +37,11 @@ menu shows it at any time, for the icons of the apps in the background. If it ev
 Started without `azos-rescue`, AzOS leaves the taskbar where it is. By itself it changes no setting of Windows: only its Settings
 app does, when you ask. Its whole look is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
 
+## A Dock that hides
+
+With **Hide the Dock**, in the Desktop page of Settings, the Dock leaves its place to the windows. It comes back over them when
+the pointer stays at the bottom edge of the screen, and when a panel opens there. Off at first.
+
 ## All the windows
 
 **Ctrl+Alt+W**, or the stack of sheets in the bar, shows all the open windows at once, live, over the wallpaper. A click

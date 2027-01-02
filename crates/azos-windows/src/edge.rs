@@ -5,11 +5,19 @@
 use std::ffi::c_void;
 
 use azos_core::edge::{Area, Edge};
-use windows::Win32::Foundation::{E_FAIL, HWND, RECT};
+use windows::Win32::Foundation::{E_FAIL, HWND, LPARAM, RECT};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
+};
 use windows::Win32::UI::Shell::{
     ABE_BOTTOM, ABE_TOP, ABM_NEW, ABM_QUERYPOS, ABM_REMOVE, ABM_SETPOS, APPBARDATA, SHAppBarMessage,
 };
-use windows::core::{Error, Result};
+use windows::Win32::UI::WindowsAndMessaging::{
+    EnumWindows, GetWindowRect, IsWindowVisible, IsZoomed, SPI_SETWORKAREA, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOZORDER, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetWindowPos,
+    SystemParametersInfoW,
+};
+use windows::core::{BOOL, Error, Result};
 
 /// A strip kept free until it is dropped.
 pub struct Reserved {
@@ -89,6 +97,67 @@ impl Drop for Reserved {
         // SAFETY: registered in `new`; does nothing if the window is gone.
         unsafe { SHAppBarMessage(ABM_REMOVE, &mut data(self.window)) };
     }
+}
+
+/// What the maximized windows of a screen take.
+fn free(screen: Area) -> Option<Area> {
+    let mut about = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: reads a local and fills another, which gives its own size.
+    unsafe {
+        GetMonitorInfoW(
+            MonitorFromRect(&rect(screen), MONITOR_DEFAULTTONEAREST),
+            &mut about,
+        )
+    }
+    .as_bool()
+    .then(|| area(about.rcWork))
+}
+
+/// Gives the maximized windows of a screen its bottom too, which the hidden taskbar keeps, but for a line: without it,
+/// they would pass for a video on the whole screen. Not a setting: Windows counts again each time the place of a bar
+/// changes. To call now and then.
+pub fn free_bottom(screen: Area) -> Result<()> {
+    let bottom = screen.bottom - 1;
+    let Some(now) = free(screen).filter(|now| now.bottom < bottom) else {
+        return Ok(());
+    };
+    let mut wanted = rect(Area { bottom, ..now });
+    // Explorer would take it back if it were told.
+    let quiet = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0);
+    // SAFETY: reads a local during the call, as the callback does.
+    unsafe {
+        SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut wanted).cast()), quiet)?;
+        let change = (screen, now.bottom);
+        EnumWindows(Some(lengthen), LPARAM(&raw const change as isize))
+    }
+}
+
+/// A window that is already maximized follows.
+unsafe extern "system" fn lengthen(window: HWND, change: LPARAM) -> BOOL {
+    let mut at = RECT::default();
+    // SAFETY: `change` is the one of `free_bottom`, during its call; the others accept any window.
+    unsafe {
+        let (screen, before) = *(change.0 as *const (Area, i32));
+        if IsWindowVisible(window).as_bool()
+            && IsZoomed(window).as_bool()
+            && GetWindowRect(window, &mut at).is_ok()
+            && MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST)
+                == MonitorFromRect(&rect(screen), MONITOR_DEFAULTTONEAREST)
+            // Its frame goes past the edges, as much on each side.
+            && at.bottom - (screen.left - at.left) == before
+        {
+            let (width, height) = (
+                at.right - at.left,
+                at.bottom - at.top + screen.bottom - 1 - before,
+            );
+            let how = SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS;
+            let _ = SetWindowPos(window, None, 0, 0, width, height, how);
+        }
+    }
+    true.into()
 }
 
 fn data(window: HWND) -> APPBARDATA {
