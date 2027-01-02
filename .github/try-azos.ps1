@@ -261,14 +261,15 @@ $out = $of -ne (Get-Process azos).Id
 # A browser plays: the quick settings show it, and pause it.
 Start-Process msedge "$browser\media --autoplay-policy=no-user-gesture-required $((Resolve-Path .github/media.html).Path)"
 Start-Sleep 15
-target/release/azos-probe.exe media
+$plays = [string](target/release/azos-probe.exe media)
 Open-It 'Quick settings' ($size.Width - 152) 14
 Start-Sleep 3
 Save-Screen 'azos-media.png'
 Open-It 'Pause' ($size.Width - 90) 250
 Start-Sleep 3
-target/release/azos-probe.exe media
+$paused = [string](target/release/azos-probe.exe media)
 Save-Screen 'azos-paused.png'
+Write-Host "Media: $plays then $paused"
 # An app tells something: first Windows keeps it for itself, then the user of this machine allows AzOS to read it.
 $not_yet = [string](target/release/azos-probe.exe notes)
 $allow = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\userNotificationListener'
@@ -413,6 +414,7 @@ if (-not ($went -and $opened_again -and $out)) { throw 'The view of all the wind
 if (-not ($away -and $came -and $gone)) { throw 'The Dock did not hide and come back' }
 if ($bottom -ne $size.Height - 1) { throw 'The Dock that hides kept its place' }
 if ($given -ne $before.Bottom) { throw 'Windows did not get the edge of the screen back' }
+if ($plays -notlike '*playing: true*' -or $paused -notlike '*playing: false*') { throw 'The quick settings did not pause what played' }
 if (-not ($told.Count -ge 2 -and $less.Count -eq $told.Count - 1 -and -not $none)) { throw 'The notifications did not come and leave' }
 if (-not $stayed) { throw 'AzOS did not stay open over a live wallpaper' }
 if (-not $hidden) { throw 'The taskbar was still there' }
