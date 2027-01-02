@@ -69,7 +69,7 @@ Start-Sleep 3
 Save-Screen 'azos-tasks-ask.png'
 $early = $ping.HasExited
 # The button of the question, in the middle of the window.
-Click 471 352
+Click 463 331
 Start-Sleep 3
 Save-Screen 'azos-tasks-ended.png'
 
