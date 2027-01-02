@@ -37,6 +37,12 @@ menu shows it at any time, for the icons of the apps in the background. If it ev
 Started without `azos-rescue`, AzOS leaves the taskbar where it is. By itself it changes no setting of Windows: only its Settings
 app does, when you ask. Its whole look is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
 
+## All the windows
+
+**Ctrl+Alt+W**, or the stack of sheets in the bar, shows all the open windows at once, live, over the wallpaper. A click
+goes to one, its cross closes it, and the arrows with Enter do it from the keyboard. Esc, or a click between them, goes back. A
+minimized window shows its icon only. Win+Tab still opens the view of Windows, with its virtual desktops.
+
 ## Settings
 
 **Settings**, in the quick settings, the start panel and the Dock, takes the place of those of Windows. It holds the style

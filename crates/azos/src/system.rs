@@ -32,7 +32,7 @@ use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, saved_pins, saved_taskbar, saved_win_key, show, toggle,
 };
 use crate::place::{self, Place};
-use crate::{preview, settings};
+use crate::settings;
 
 const ICON: u32 = 128;
 
@@ -44,7 +44,7 @@ struct Running {
     /// The screen that a video or a game takes, and the ranks of the bars that left.
     covered: Option<Area>,
     hidden: HashSet<usize>,
-    /// The windows that the previews show.
+    /// The windows that the previews, or the view of all of them, show.
     live: HashMap<WindowId, Preview>,
     _windows: Option<windows::Watcher>,
     _status: Option<status::Watcher>,
@@ -154,22 +154,28 @@ fn told<T>(what: &str, result: Result<T, impl std::fmt::Display>) -> Option<T> {
         .ok()
 }
 
-/// Ctrl+Alt+Space and the Windows key open and close the start panel.
+/// Ctrl+Alt+Space and the Windows key open and close the start panel, Ctrl+Alt+W all the windows.
 fn shortcut() -> Option<Shortcuts> {
-    let keys = "Ctrl+Alt+Space".parse().expect("a valid shortcut");
-    let held = Shortcuts::new(vec![keys, winkey::ALONE], |_| {
-        on_main(|desktop| {
+    const KEYS: [&str; 2] = ["Ctrl+Alt+Space", "Ctrl+Alt+W"];
+    let [start, all] = KEYS.map(|keys| keys.parse().expect("a valid shortcut"));
+    let held = Shortcuts::new(vec![start, all, winkey::ALONE], |pressed| {
+        let panel = if pressed == 1 {
+            Panel::Overview
+        } else {
+            Panel::Start
+        };
+        on_main(move |desktop| {
             // On the screen in use.
             let pointed = windows::pointed();
             let on = place::all()
                 .iter()
                 .position(|p| Some(whole(&p.screen)) == pointed);
-            toggle(desktop, Panel::Start, on.unwrap_or(0));
+            toggle(desktop, panel, on.unwrap_or(0));
         });
     });
     let (held, given) = told("the shortcuts", held)?;
-    if given[0].is_err() {
-        eprintln!("AzOS: another app already has Ctrl+Alt+Space");
+    for (keys, _) in KEYS.iter().zip(given).filter(|(_, given)| given.is_err()) {
+        eprintln!("AzOS: another app already has {keys}");
     }
     Some(held)
 }
@@ -263,11 +269,24 @@ pub fn behind_panel(rank: usize) -> Option<Behind> {
     Some((image(picture)?, screen.frame))
 }
 
-/// Shows a window, as it is now, in this part of the previews, which are on the screen `rank`.
-pub fn show_live(window: WindowId, rank: usize, room: Rect) {
+/// The same, as far as its colors go.
+pub fn blurred(rank: usize) -> Option<Behind> {
+    let screen = place::of(rank)?.screen;
+    let picture = told("the screen", behind::colors(whole(&screen)))?;
+    Some((image(picture)?, screen.frame))
+}
+
+/// The size of a window, for its shape.
+pub fn size(window: WindowId) -> Option<(f32, f32)> {
+    let (width, height) = windows::size(window)?;
+    Some((width as f32, height as f32))
+}
+
+/// Shows a window, as it is now, in this part of a window of ours, which is on the screen `rank`.
+pub fn show_live(ours: &'static str, window: WindowId, rank: usize, room: Rect) {
     // After the frame that is being drawn: the previews may open with it.
     run_on_main_thread(move || {
-        let Some(RawWindowHandle::Win32(on)) = veka::window_handle(preview::WINDOW) else {
+        let Some(RawWindowHandle::Win32(on)) = veka::window_handle(ours) else {
             return;
         };
         let scale = place::of(rank).map_or(1.0, |p| p.screen.scale);

@@ -143,7 +143,17 @@ pub fn behind_panel(rank: usize) -> Option<Behind> {
     Some((picture, place::of(rank)?.screen.frame))
 }
 
-pub fn show_live(_: WindowId, _: usize, _: Rect) {}
+pub fn blurred(rank: usize) -> Option<Behind> {
+    behind_panel(rank)
+}
+
+pub fn size(window: WindowId) -> Option<(f32, f32)> {
+    [(1600.0, 1000.0), (700.0, 620.0), (1200.0, 700.0)]
+        .get(window.0 as usize % 4)
+        .copied()
+}
+
+pub fn show_live(_: &'static str, _: WindowId, _: usize, _: Rect) {}
 
 pub fn keep_live(_: &[WindowId]) {}
 
