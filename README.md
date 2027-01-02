@@ -96,6 +96,13 @@ the others of its folder. The wheel, a pinch or a double click zooms where the p
 arrow keys go to the next one, Delete sends it to the recycle bin and Escape goes back to all of them. It reads what Windows
 can read, and the other programs stay in "Open with…". A GIF shows its first image only. Turning a picture waits for Veka.
 
+## Paint
+
+**Paint**, in the start panel, has a brush, an eraser, lines, rectangles, ellipses, a fill and a color picker. Photos opens a
+picture there with "Draw on it". Save writes a PNG, and never writes over a picture of another format. Ctrl+Z, Y, N, O, S and C do
+what they do everywhere, and Undo also brings back what was there before a new or an opened picture. The drawing comes back as it
+was after a restart. Choosing a part, writing text and zooming are not there yet.
+
 ## Music
 
 **Music**, in the start panel, plays the songs of the Music folder, by song or by album, with what their files say of them and

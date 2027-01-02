@@ -15,6 +15,7 @@ pub mod music;
 pub mod notes;
 pub mod notifications;
 pub mod overview;
+pub mod paint;
 pub mod photos;
 pub mod rescue;
 pub mod settings;

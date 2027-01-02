@@ -14,6 +14,7 @@ mod music;
 mod notes;
 mod notices;
 mod overview;
+mod paint;
 mod photos;
 mod pictures;
 mod place;
@@ -87,7 +88,7 @@ fn main() {
 
     let app = settings::declare(buttons::declare(app, &others), &others);
     let app = notes::declare(photos::declare(tasks::declare(files::declare(app))));
-    let app = calculator::declare(music::declare(app))
+    let app = calculator::declare(music::declare(paint::declare(app)))
         .app_id(ID)
         // The start panel is a grid of apps: each one is a button.
         .design_allow(["VG-MODERN-04"])
@@ -114,6 +115,7 @@ fn main() {
                     tasks::start(&started);
                     photos::start(&started);
                     music::start(&started);
+                    paint::start(&started);
                     notes::start(&started);
                     calculator::start(&started);
                     capture::start(&started);
