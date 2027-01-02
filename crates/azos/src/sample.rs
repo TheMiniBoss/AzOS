@@ -725,7 +725,7 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<ToPlaye
         loop {
             match asked.recv_timeout(std::time::Duration::from_millis(STEP)) {
                 Ok(ToPlayer::Open(to, song)) => {
-                    (number, at, length, playing) = (to, 0, song.length.max(5_000), true);
+                    (number, at, length, playing) = (to, 0, song.length.max(60_000), true);
                     if song.title.contains("broken") {
                         playing = false;
                         tell(
@@ -751,6 +751,48 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> mpsc::Sender<ToPlaye
         }
     });
     ask
+}
+
+/// A picture that stays still.
+pub struct Film {
+    image: ImageData,
+    pub size: (u32, u32),
+}
+
+impl Film {
+    pub fn image(&self) -> ImageData {
+        self.image.clone()
+    }
+
+    pub fn error(&self) -> Option<String> {
+        None
+    }
+}
+
+pub fn video_player(
+    _: &str,
+    show: impl Fn(Result<Film, String>) + Send + 'static,
+    tell: impl Fn(u64, Told) + Send + 'static,
+) -> mpsc::Sender<ToPlayer> {
+    const SIZE: (u32, u32) = (640, 272);
+    let part = |n: u32, of: u32| (n * 255 / of) as u8;
+    let pixel = |n: u32| [part(n % SIZE.0, SIZE.0), 90, part(n / SIZE.0, SIZE.1), 255];
+    let rgba: Vec<u8> = (0..SIZE.0 * SIZE.1).flat_map(pixel).collect();
+    let image = ImageData::from_rgba(SIZE.0, SIZE.1, rgba);
+    let (asks, asked) = mpsc::channel();
+    let player = player(tell);
+    std::thread::spawn(move || {
+        for ask in asked {
+            if let (ToPlayer::Open(..), Ok(image)) = (&ask, &image) {
+                show(Ok(Film {
+                    image: image.clone(),
+                    size: SIZE,
+                }));
+            }
+            let _ = player.send(ask);
+        }
+    });
+    asks
 }
 
 /// A PNG whose pixels are not packed.

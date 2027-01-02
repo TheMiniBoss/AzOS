@@ -118,6 +118,14 @@ their covers. A song opened in Files plays there too, then those after it in its
 song next, Space pauses, and Ctrl with the left and right arrows changes the song. It goes on with its window closed: the
 panel of the bar and the keys of the keyboard drive it, like any other app that plays. It reads what Windows can read.
 
+## Videos
+
+**Videos**, in the start panel, shows those of the Videos folder, and Files opens the others there. A video starts again where it
+was left. A click or Space pauses, a double click or F fills the screen, the left and right arrows skip ten seconds, the wheel and
+the up and down arrows set the volume, Ctrl with the left and right arrows changes the video, and Escape goes back. The buttons
+go when the pointer stays still. It reads what Windows can read, straight on the graphics card. Subtitles and the choice of a
+sound track are not there yet, and the pointer stays over the video.
+
 ## Notes
 
 **Notes**, in the start panel, writes plain texts, each in its tab. Files opens its texts there (`.txt`, `.log`, `.md`, `.ini`,

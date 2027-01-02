@@ -15,6 +15,7 @@ use azos_core::files::{
 };
 use azos_core::music::is_song;
 use azos_core::photos::is_picture;
+use azos_core::videos::is_video;
 use veka::foundation::{DropOperation, Key as Press, Modifiers};
 use veka::graphics::CornerRadii;
 use veka::prelude::*;
@@ -27,7 +28,7 @@ use veka::ui::views::{
 use crate::desktop::Desktop;
 use crate::settings::{note, quiet, symbol};
 use crate::views::fill;
-use crate::{music, notes, photos, pictures, system, theme};
+use crate::{music, notes, photos, pictures, system, theme, videos};
 
 /// The name of its window.
 pub const WINDOW: &str = "files";
@@ -321,6 +322,8 @@ fn open_entry(files: &Shared<Files>, entry: &Entry) {
         photos::open_on(&entry.path);
     } else if is_song(entry) {
         music::open_on(&entry.path);
+    } else if is_video(entry) {
+        videos::open_on(&entry.path);
     } else if notes::is_note(entry) {
         notes::open_on(vec![entry.path.clone()]);
     } else {

@@ -13,13 +13,14 @@ use std::time::{Duration, Instant};
 use std::path::{Path, PathBuf};
 
 use azos_core::apps::{
-    CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PAINT, PHOTOS, SETTINGS, TASKS, TERMINAL, with_ours,
+    CALCULATOR, CLOCK, FILES, Icon, MUSIC, NOTES, PAINT, PHOTOS, SETTINGS, TASKS, TERMINAL, VIDEOS, with_ours,
 };
 use azos_core::dock::Click;
 use azos_core::edge::{Area, Edge};
 use azos_core::files::{Entry, Job};
 use azos_core::hiding::{Band, Hiding};
 use azos_core::media::Order;
+use azos_core::music::{Ask as ToPlayer, Told};
 use azos_core::notifications::Ask;
 use azos_core::settings::Change;
 use azos_core::tasks::Reading;
@@ -31,11 +32,13 @@ use azos_windows::edge::{self, Reserved};
 use azos_windows::preview::Preview;
 use azos_windows::rescue::Patient;
 use azos_windows::shortcuts::Shortcuts;
+use azos_windows::video::Frames;
 use azos_windows::winkey::{self, PrintKey, WinKey};
 use azos_windows::{apps, clock, media, notifications, status, taskbar, windows};
 use raw_window_handle::RawWindowHandle;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
+use veka::{HostFormat, LiveImage};
 
 use crate::desktop::{
     Behind, Desktop, Panel, image, keep, on_main, play, saved_pins, saved_taskbar, saved_win_key, show,
@@ -44,7 +47,7 @@ use crate::desktop::{
 use crate::place::{self, Place};
 use crate::{
     alarms, calculator, capture, files, hiding, music, notes, notices, paint, photos, settings, tasks,
-    terminal,
+    terminal, videos,
 };
 
 const ICON: u32 = 128;
@@ -633,12 +636,13 @@ fn follow_settings(asked: &mpsc::Receiver<Option<Change>>) {
 }
 
 /// The windows of the apps of AzOS, and what Windows would call these apps.
-const OUR_APPS: [(&str, &str); 10] = [
+const OUR_APPS: [(&str, &str); 11] = [
     (settings::WINDOW, SETTINGS),
     (files::WINDOW, FILES),
     (tasks::WINDOW, TASKS),
     (photos::WINDOW, PHOTOS),
     (music::WINDOW, MUSIC),
+    (videos::WINDOW, VIDEOS),
     (paint::WINDOW, PAINT),
     (terminal::WINDOW, TERMINAL),
     (notes::WINDOW, NOTES),
@@ -787,6 +791,63 @@ pub fn copy_picture(picture: &Icon, owner: Option<isize>) -> Result<(), String> 
 // The music
 
 pub use azos_windows::music::{player, song};
+
+/// The pictures of a video, on the graphics card.
+pub struct Film {
+    live: LiveImage,
+    pub size: (u32, u32),
+}
+
+impl Film {
+    pub fn image(&self) -> ImageData {
+        self.live.image()
+    }
+
+    /// Why the window cannot show them.
+    pub fn error(&self) -> Option<String> {
+        self.live.error()
+    }
+}
+
+/// Where the player of a video draws.
+struct Canvas<F> {
+    show: F,
+    live: Option<LiveImage>,
+}
+
+impl<F: Fn(Result<Film, String>) + Send + 'static> azos_windows::video::Screen for Canvas<F> {
+    fn sized(&mut self, textures: &[u64], size: (u32, u32)) {
+        // SAFETY: shared textures of this size and format, as `azos_windows::video` makes them.
+        let live = unsafe { LiveImage::from_native(textures, size.0, size.1, HostFormat::Bgra8Unorm) };
+        match live {
+            Ok(live) => {
+                self.live = Some(live.clone());
+                (self.show)(Ok(Film { live, size }));
+            }
+            Err(e) => (self.show)(Err(e.to_string())),
+        }
+    }
+
+    fn drew(&mut self, texture: usize) {
+        if let Some(live) = &self.live {
+            live.show(texture);
+        }
+    }
+
+    fn failed(&mut self, why: String) {
+        (self.show)(Err(why));
+    }
+}
+
+/// Plays videos for `window`, which is open. `show` gets the pictures of each size, and then they move by themselves.
+pub fn video_player(
+    window: &str,
+    show: impl Fn(Result<Film, String>) + Send + 'static,
+    tell: impl Fn(u64, Told) + Send + 'static,
+) -> mpsc::Sender<ToPlayer> {
+    let frames = Frames::new(veka::app::window_gpu(window), Canvas { show, live: None });
+    azos_windows::music::video_player(frames, tell)
+}
 
 // The tasks
 

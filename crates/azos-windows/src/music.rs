@@ -1,4 +1,4 @@
-//! Plays the songs, and reads what their files say of them.
+//! Plays the songs and the videos, and reads what their files say of them.
 
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -27,12 +27,16 @@ use windows::Win32::Storage::EnhancedStorage::{
     PKEY_Media_Duration, PKEY_Music_AlbumArtist, PKEY_Music_AlbumTitle, PKEY_Music_Artist,
     PKEY_Music_TrackNumber, PKEY_Title,
 };
+use windows::Win32::System::Power::{
+    ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+};
 use windows::Win32::UI::Shell::PropertiesSystem::{
     GPS_BESTEFFORT, IPropertyStore, SHGetPropertyStoreFromParsingName,
 };
 use windows::core::{BSTR, HRESULT, HSTRING, Ref, Result};
 
 use crate::com::Com;
+use crate::video::Frames;
 
 /// How often the place in the song is told.
 const TELL: Duration = Duration::from_millis(250);
@@ -69,6 +73,8 @@ pub fn song(path: &Path) -> Song {
 
 enum Wake {
     Ask(Ask),
+    /// Nobody asks anything any more.
+    Gone,
     Changed,
     Ended,
     Failed(Told),
@@ -78,6 +84,15 @@ enum Wake {
 /// Plays what it is asked, on a thread of its own, until the sender goes. `tell` is called there, with the number of the
 /// song.
 pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> Sender<Ask> {
+    start(None, tell)
+}
+
+/// The same with the pictures of a video, which go to `frames`.
+pub fn video_player(frames: Frames, tell: impl Fn(u64, Told) + Send + 'static) -> Sender<Ask> {
+    start(Some(frames), tell)
+}
+
+fn start(frames: Option<Frames>, tell: impl Fn(u64, Told) + Send + 'static) -> Sender<Ask> {
     let (ask, asked) = mpsc::channel();
     let (wake, wakes) = mpsc::channel();
     let asks = wake.clone();
@@ -87,12 +102,21 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> Sender<Ask> {
                 break;
             }
         }
+        let _ = asks.send(Wake::Gone);
     });
     std::thread::spawn(move || {
         let _com = Com::multithreaded();
         let (mut number, mut volume, mut waiting) = (0, 1.0, None);
         // A computer without the media of Windows, or whose loudspeaker left: the next song tries again.
-        while let Err(e) = play(&wake, &wakes, &mut number, &mut volume, waiting.take(), &tell) {
+        while let Err(e) = play(
+            &wake,
+            &wakes,
+            frames.as_ref(),
+            &mut number,
+            &mut volume,
+            waiting.take(),
+            &tell,
+        ) {
             tell(number, Told::Failed(e.message()));
             waiting = loop {
                 match wakes.recv() {
@@ -101,8 +125,8 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> Sender<Ask> {
                         number = to;
                         break Some(Wake::Ask(Ask::Open(to, song)));
                     }
+                    Ok(Wake::Gone) | Err(_) => return,
                     Ok(_) => {}
-                    Err(_) => return,
                 }
             };
         }
@@ -113,6 +137,7 @@ pub fn player(tell: impl Fn(u64, Told) + Send + 'static) -> Sender<Ask> {
 fn play(
     wake: &Sender<Wake>,
     wakes: &mpsc::Receiver<Wake>,
+    frames: Option<&Frames>,
     number: &mut u64,
     volume: &mut f64,
     mut waiting: Option<Wake>,
@@ -120,7 +145,13 @@ fn play(
 ) -> Result<()> {
     let player = MediaPlayer::new()?;
     player.SetVolume(*volume)?;
-    player.SetAudioCategory(MediaPlayerAudioCategory::Media)?;
+    match frames {
+        Some(frames) => {
+            player.SetAudioCategory(MediaPlayerAudioCategory::Movie)?;
+            frames.take(&player)?;
+        }
+        None => player.SetAudioCategory(MediaPlayerAudioCategory::Media)?,
+    }
     // The keys and the bar go through us: only the app knows what comes next.
     player.CommandManager()?.SetIsEnabled(false)?;
     let keys = player.SystemMediaTransportControls()?;
@@ -135,14 +166,20 @@ fn play(
             None => wakes.recv().map_err(RecvTimeoutError::from),
         };
         match next {
-            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            Ok(Wake::Gone) | Err(RecvTimeoutError::Disconnected) => {
+                stay_lit(false);
+                return player.Close();
+            }
             Err(RecvTimeoutError::Timeout) | Ok(Wake::Changed) => {}
             Ok(Wake::Ended) => tell(*number, Told::Ended),
             Ok(Wake::Failed(how)) => tell(*number, how),
             Ok(Wake::Order(order)) => tell(*number, Told::Order(order)),
             Ok(Wake::Ask(Ask::Open(to, song))) => {
                 *number = to;
-                if let Err(e) = open(&player, &keys, &song) {
+                if let Some(frames) = frames {
+                    frames.renew();
+                }
+                if let Err(e) = open(&player, &keys, &song, frames.is_some()) {
                     tell(to, Told::Failed(e.message()));
                 }
             }
@@ -180,6 +217,9 @@ fn play(
         } else {
             MediaPlaybackStatus::Paused
         })?;
+        if frames.is_some() {
+            stay_lit(playing);
+        }
         let ms = |time: Result<TimeSpan>| time.map_or(0, |t| (t.Duration / 10_000).max(0) as u64);
         tell(
             *number,
@@ -190,6 +230,17 @@ fn play(
             },
         );
     }
+}
+
+/// The screen does not go dark while a video plays. It holds for this thread.
+fn stay_lit(on: bool) {
+    let how = if on {
+        ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED
+    } else {
+        ES_CONTINUOUS
+    };
+    // SAFETY: flags only.
+    unsafe { SetThreadExecutionState(how) };
 }
 
 fn listen(wake: &Sender<Wake>, player: &MediaPlayer, keys: &SystemMediaTransportControls) -> Result<()> {
@@ -251,13 +302,18 @@ fn failure(kind: MediaPlayerError, code: HRESULT) -> Told {
     Told::Failed(format!("{why} (0x{:08X})", code.0))
 }
 
-fn open(player: &MediaPlayer, keys: &SystemMediaTransportControls, song: &Song) -> Result<()> {
+fn open(player: &MediaPlayer, keys: &SystemMediaTransportControls, song: &Song, video: bool) -> Result<()> {
     player.Pause()?;
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(song.path.as_path()))?.join()?;
     player.SetSource(&MediaSource::CreateFromStorageFile(&file)?)?;
     player.Play()?;
     let about = keys.DisplayUpdater()?;
     about.ClearAll()?;
+    if video {
+        about.SetType(MediaPlaybackType::Video)?;
+        about.VideoProperties()?.SetTitle(&HSTRING::from(&song.title))?;
+        return about.Update();
+    }
     about.SetType(MediaPlaybackType::Music)?;
     let words = about.MusicProperties()?;
     words.SetTitle(&HSTRING::from(&song.title))?;
