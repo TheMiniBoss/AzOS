@@ -40,7 +40,7 @@ use windows::core::{BOOL, Result};
 
 use crate::behind;
 use crate::thread::Loop;
-use crate::windows::{Hooks, hwnd, id, traits, whole};
+use crate::windows::{Hooks, hwnd, id, place, title, traits, whole};
 
 /// After a change of size: the app lays itself out, and Windows plays its animation.
 const SETTLE: Duration = Duration::from_millis(250);
@@ -69,9 +69,16 @@ pub struct Overlay {
 
 impl Overlay {
     /// `slots` are the `HWND`s of the windows of AzOS that go over the buttons. `draw` is called on another thread,
-    /// with the number of one of them and what it must show.
-    pub fn new(slots: Vec<isize>, draw: impl FnMut(usize, Buttons) + Send + 'static) -> Result<Overlay> {
-        let thread = Loop::start("AzOS buttons", move |ready| follow(slots, Box::new(draw), ready))?;
+    /// with the number of one of them and what it must show. `left`: where Windows draws the title bar, AzOS draws it
+    /// whole instead, with the buttons on the left.
+    pub fn new(
+        slots: Vec<isize>,
+        left: bool,
+        draw: impl FnMut(usize, Buttons) + Send + 'static,
+    ) -> Result<Overlay> {
+        let thread = Loop::start("AzOS buttons", move |ready| {
+            follow(slots, left, Box::new(draw), ready)
+        })?;
         Ok(Overlay { _thread: thread })
     }
 }
@@ -88,7 +95,7 @@ pub fn read(window: WindowId) -> Option<(Found, Option<[u8; 3]>)> {
     let scale = scale(hwnd)?;
     let frame = frame(hwnd)?;
     let found = search(hwnd, frame, scale)?;
-    let color = color(hwnd, &found, frame, scale);
+    let color = color(hwnd, &found, frame, scale, false);
     Some((found, color))
 }
 
@@ -108,6 +115,7 @@ struct Known {
 }
 
 struct Keeper {
+    left: bool,
     slots: Vec<HWND>,
     shared: Vec<Option<WindowId>>,
     drawn: Vec<Option<Buttons>>,
@@ -121,7 +129,12 @@ thread_local! {
     static MOVED: RefCell<Vec<WindowId>> = const { RefCell::new(Vec::new()) };
 }
 
-fn follow(slots: Vec<isize>, draw: Box<dyn FnMut(usize, Buttons)>, ready: &mpsc::Sender<Result<u32>>) {
+fn follow(
+    slots: Vec<isize>,
+    left: bool,
+    draw: Box<dyn FnMut(usize, Buttons)>,
+    ready: &mpsc::Sender<Result<u32>>,
+) {
     let mut message = MSG::default();
     // SAFETY: only makes the message queue of this thread, so that `WM_QUIT` can reach it.
     let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
@@ -135,6 +148,7 @@ fn follow(slots: Vec<isize>, draw: Box<dyn FnMut(usize, Buttons)>, ready: &mpsc:
     // SAFETY: no argument.
     let _ = ready.send(Ok(unsafe { GetCurrentThreadId() }));
     let mut keeper = Keeper {
+        left,
         shared: vec![None; slots.len()],
         drawn: vec![None; slots.len()],
         slots: slots.into_iter().map(|h| hwnd(WindowId(h))).collect(),
@@ -280,7 +294,7 @@ impl Keeper {
         let Some(found) = &known.found else { return false };
         if known.paint <= now {
             known.paint = now + COLOR;
-            known.color = color(hwnd, found, frame, scale).or(known.color);
+            known.color = color(hwnd, found, frame, scale, self.left).or(known.color);
         }
         known.color.is_some()
     }
@@ -290,8 +304,17 @@ impl Keeper {
         let (Some(frame), Some(known)) = (frame(hwnd(window)), self.known.get(&window)) else {
             return false;
         };
-        let Some(area) = known.found.as_ref().map(|f| f.area) else {
+        let Some(found) = &known.found else {
             return false;
+        };
+        let area = match found.bar.filter(|_| self.left) {
+            Some(bottom) => Area {
+                left: frame.left - frame.right,
+                top: 0,
+                right: 0,
+                bottom,
+            },
+            None => found.area,
         };
         let inset = (4.0 * known.scale) as i32;
         let across = [
@@ -326,15 +349,31 @@ impl Keeper {
         let (Some(found), Some(color)) = (&known.found, known.color) else {
             return hide(slot);
         };
+        let points = |pixels: i32| pixels as f32 / known.scale;
+        let (area, parts, title) = match found.bar.filter(|_| self.left) {
+            Some(height) => (
+                under_edges(frame, height, known.maximized, known.scale),
+                found.on_left(),
+                Some(title(target)),
+            ),
+            None => (
+                Area {
+                    left: frame.right + found.area.left,
+                    top: frame.top + found.area.top,
+                    right: frame.right + found.area.right,
+                    bottom: frame.top + found.area.bottom,
+                },
+                found.parts.iter().map(|(kind, w)| (*kind, points(*w))).collect(),
+                None,
+            ),
+        };
         let buttons = Buttons {
             window,
-            parts: found
-                .parts
-                .iter()
-                .map(|(kind, w)| (*kind, *w as f32 / known.scale))
-                .collect(),
-            height: (found.area.bottom - found.area.top) as f32 / known.scale,
-            above: found.area.top as f32 / known.scale,
+            title,
+            parts,
+            width: points(area.right - area.left),
+            height: points(area.bottom - area.top),
+            above: points(area.top - frame.top),
             maximized: known.maximized,
             active: known.active,
             color,
@@ -343,16 +382,7 @@ impl Keeper {
             self.drawn[i] = Some(buttons.clone());
             (self.draw)(i, buttons);
         }
-        put(
-            slot,
-            target,
-            Area {
-                left: frame.right + found.area.left,
-                top: frame.top + found.area.top,
-                right: frame.right + found.area.right,
-                bottom: frame.top + found.area.bottom,
-            },
-        );
+        put(slot, target, area);
     }
 }
 
@@ -465,7 +495,7 @@ fn hit(window: HWND, x: i32, y: i32) -> Option<Kind> {
     // The buttons may be in a window inside the one of the app.
     for _ in 0..4 {
         let mut answer = 0usize;
-        let place = LPARAM(((y as u32 & 0xffff) << 16 | (x as u32 & 0xffff)) as isize);
+        let place = place(POINT { x, y });
         // SAFETY: the message carries no pointer, and `answer` is a local. A frozen app is not waited for.
         let told = unsafe {
             let flags = SMTO_ABORTIFHUNG | SMTO_BLOCK;
@@ -494,17 +524,45 @@ fn hit(window: HWND, x: i32, y: i32) -> Option<Kind> {
     None
 }
 
+/// What AzOS leaves of a title bar that it draws, in pixels: the color is read there.
+const EDGE: i32 = 3;
+
+/// The title bar of a window without its edges, where the pointer resizes the window.
+fn under_edges(frame: Area, height: i32, maximized: bool, scale: f32) -> Area {
+    let edge = if maximized {
+        0
+    } else {
+        (EDGE as f32 * scale) as i32
+    };
+    Area {
+        left: frame.left + edge.max(EDGE),
+        top: frame.top + edge,
+        right: frame.right - edge,
+        bottom: frame.top + height,
+    }
+}
+
 /// The color of the title bar, just on the left of the buttons; `None` when another window is there.
-fn color(hwnd: HWND, found: &Found, frame: Area, scale: f32) -> Option<[u8; 3]> {
-    let right = frame.right + found.area.left - 1;
+/// `left`: on the left of the title bar that AzOS draws.
+fn color(hwnd: HWND, found: &Found, frame: Area, scale: f32, left: bool) -> Option<[u8; 3]> {
+    let right = match found.bar.filter(|_| left) {
+        // Not the line around the window.
+        Some(_) => frame.left + EDGE,
+        None => frame.right + found.area.left - 1,
+    };
+    let across = if left && found.bar.is_some() {
+        EDGE - 1
+    } else {
+        (16.0 * scale) as i32
+    };
     let area = Area {
-        left: right - (16.0 * scale) as i32,
+        left: right - across,
         top: frame.top + found.area.top + (4.0 * scale) as i32,
         right,
         bottom: frame.top + found.area.bottom - (4.0 * scale) as i32,
     };
     let middle = (area.top + area.bottom) / 2;
-    if at(area.left, middle) != hwnd || at(area.right, middle) != hwnd {
+    if at(area.left, middle) != hwnd || at(area.right - 1, middle) != hwnd {
         return None;
     }
     common_color(&behind::screen(area).ok()?.rgba)

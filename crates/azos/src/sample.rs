@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use azos_core::apps::{App, Icon, with_ours};
-use azos_core::buttons::{Buttons, Kind};
+use azos_core::buttons::{Buttons, Kind, SIDE};
 use azos_core::clock::Clock;
 use azos_core::dock::Click;
 use azos_core::edge::Edge;
@@ -147,7 +147,17 @@ pub fn behind_panel(rank: usize) -> Option<Behind> {
     Some((picture, place::of(rank)?.screen.frame))
 }
 
-pub fn show_live(_: WindowId, _: usize, _: Rect) {}
+pub fn blurred(rank: usize) -> Option<Behind> {
+    behind_panel(rank)
+}
+
+pub fn size(window: WindowId) -> Option<(f32, f32)> {
+    [(1600.0, 1000.0), (700.0, 620.0), (1200.0, 700.0)]
+        .get(window.0 as usize % 4)
+        .copied()
+}
+
+pub fn show_live(_: &'static str, _: WindowId, _: usize, _: Rect) {}
 
 pub fn keep_live(_: &[WindowId]) {}
 
@@ -156,12 +166,20 @@ pub fn is_live(_: &Screen) -> bool {
     false
 }
 
-pub fn cover_buttons(_: &[String]) {
-    let drawn = |slot: usize, color, active| Buttons {
+pub fn cover_buttons(_: &[String], left: bool) {
+    let drawn = move |slot: usize, color, active| Buttons {
         window: WindowId(slot as isize + 1),
-        parts: [Kind::Minimize, Kind::Zoom, Kind::Close]
-            .map(|kind| (kind, 46.0))
-            .into(),
+        title: (left && slot != 1).then(|| "Untitled - Notepad".into()),
+        width: if left && slot != 1 { 480.0 } else { 138.0 },
+        parts: if left && slot != 1 {
+            [Kind::Close, Kind::Minimize, Kind::Zoom]
+                .map(|kind| (kind, SIDE))
+                .into()
+        } else {
+            [Kind::Minimize, Kind::Zoom, Kind::Close]
+                .map(|kind| (kind, 46.0))
+                .into()
+        },
         height: 30.0,
         above: 0.0,
         maximized: slot == 2,
@@ -181,6 +199,14 @@ pub fn uncover_buttons() {}
 
 pub fn minimize(window: WindowId) {
     println!("minimize: {window:?}");
+}
+
+pub fn grab(window: WindowId) {
+    println!("grab: {window:?}");
+}
+
+pub fn menu(window: WindowId) {
+    println!("menu: {window:?}");
 }
 
 pub fn zoom(window: WindowId) {

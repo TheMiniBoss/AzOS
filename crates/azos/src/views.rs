@@ -44,7 +44,7 @@ pub fn cornered(content: Element, width: Flex, height: f32) -> Element {
 }
 
 /// A button that is only its content, lit under the pointer.
-fn plain(content: impl Into<Element>, on: bool, radius: f32, action: impl FnMut() + 'static) -> Element {
+pub fn plain(content: impl Into<Element>, on: bool, radius: f32, action: impl FnMut() + 'static) -> Element {
     let content = content.into();
     let action = std::rc::Rc::new(std::cell::RefCell::new(action));
     component(move || {
@@ -88,7 +88,10 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
             Text(name).font_weight(Weight::SemiBold).line_limit(1),
             Text(title).foreground(Token::Foreground.secondary()).line_limit(1),
             Spacer(),
-            corner(&desktop, rank, status, Text(clock), open),
+            HStack![spacing: 0;
+                windows(&desktop, rank, open),
+                corner(&desktop, rank, status, Text(clock), open),
+            ],
         ]
         .font(Font::Footnote)
         .padding_insets(Insets {
@@ -101,6 +104,18 @@ pub fn bar(desktop: Shared<Desktop>, rank: usize) -> Element {
         let height = theme::look().bar.unwrap_or(crate::BAR);
         root(cornered(theme::strip(content), fill(), height), behind)
     })
+}
+
+/// What shows all the open windows.
+fn windows(desktop: &Shared<Desktop>, rank: usize, open: Option<(Panel, usize)>) -> Element {
+    let symbol = SystemImage("square.3.layers.3d").frame(30, 24);
+    let desktop = desktop.clone();
+    let on = open == Some((Panel::Overview, rank));
+    plain(symbol, on, 8.0, move || toggle(&desktop, Panel::Overview, rank))
+        .accessibility_label("All windows")
+        .help("All windows")
+        // Exactly: a plain button takes margins where it is free to.
+        .frame(30, 24)
 }
 
 /// What opens the quick settings: the state of the computer and the clock.
@@ -233,6 +248,7 @@ pub fn dock(desktop: Shared<Desktop>, rank: usize) -> Element {
             ];
             let corner = HStack![
                 Spacer(),
+                windows(&desktop, rank, open),
                 corner(&desktop, rank, status, time.into_element(), open),
             ]
             .font(Font::Footnote)
@@ -462,7 +478,7 @@ fn card(desktop: &Shared<Desktop>, (id, rank, title, icon): Card) -> Element {
     // The icon shows until Windows lays the window over it.
     let inside = icon_view(icon, &title, 48.0)
         .frame(width - 12.0, height - 12.0)
-        .on_geometry_change(move |room| system::show_live(id, rank, room));
+        .on_geometry_change(move |room| system::show_live(preview::WINDOW, id, rank, room));
     let desktop = desktop.clone();
     let open = plain(inside.frame(width, height), false, 12.0, move || {
         preview::close(&desktop);
@@ -494,7 +510,7 @@ fn card(desktop: &Shared<Desktop>, (id, rank, title, icon): Card) -> Element {
 }
 
 /// The icon of an app, or its first letter until it is read.
-fn icon_view(icon: Option<ImageData>, name: &str, side: f32) -> Element {
+pub fn icon_view(icon: Option<ImageData>, name: &str, side: f32) -> Element {
     match icon {
         Some(icon) => Image(icon).resizable().frame(side, side),
         None => Text(name.chars().next().unwrap_or('?').to_uppercase().to_string())
@@ -527,7 +543,7 @@ pub fn start(desktop: Shared<Desktop>) -> Element {
                 d.screen.clone(),
                 d.taskbar,
                 d.win_key,
-                d.covers,
+                (d.covers, d.left),
             )
         });
         let first = apps.first().map(|(app, _)| app.clone());
@@ -613,7 +629,7 @@ fn grid(
 }
 
 /// Who is there, and the ways out.
-fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, covers: bool) -> Element {
+fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, covers: (bool, bool)) -> Element {
     let mut power = vec![
         Button("Lock", || system::power(Power::Lock)),
         Button("Restart", || system::power(Power::Restart)),
@@ -623,9 +639,28 @@ fn footer(desktop: &Shared<Desktop>, taskbar: Option<bool>, win_key: bool, cover
     let keys = desktop.clone();
     let win = Bind::new(move || win_key, move |on| use_win_key(&keys, on));
     power.push(Toggle("Windows key opens AzOS", win));
-    let apps = desktop.clone();
-    let covers = Bind::new(move || covers, move |on| buttons::ask(&apps, on));
+    let (apps, (on, left)) = (desktop.clone(), covers);
+    // The panel leaves the windows to be seen. Its waves also keep a slow graphics card busy, and each change of size
+    // of our windows waits for it.
+    let covers = Bind::new(
+        move || on,
+        move |on| {
+            show(&apps, None);
+            buttons::ask(&apps, on);
+        },
+    );
     power.push(Toggle("AzOS buttons on windows (beta)", covers));
+    if on {
+        let apps = desktop.clone();
+        let left = Bind::new(
+            move || left,
+            move |on| {
+                show(&apps, None);
+                buttons::ask_left(&apps, on);
+            },
+        );
+        power.push(Toggle("On the left, title centered", left));
+    }
     if let Some(shown) = taskbar {
         let desktop = desktop.clone();
         let taskbar = Bind::new(

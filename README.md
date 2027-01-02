@@ -37,6 +37,12 @@ menu shows it at any time, for the icons of the apps in the background. If it ev
 Started without `azos-rescue`, AzOS leaves the taskbar where it is. By itself it changes no setting of Windows: only its Settings
 app does, when you ask. Its whole look is in [`crates/azos/src/theme.rs`](crates/azos/src/theme.rs).
 
+## All the windows
+
+**Ctrl+Alt+W**, or the stack of sheets in the bar, shows all the open windows at once, live, over the wallpaper. A click
+goes to one, its cross closes it, and the arrows with Enter do it from the keyboard. Esc, or a click between them, goes back. A
+minimized window shows its icon only. Win+Tab still opens the view of Windows, with its virtual desktops.
+
 ## Settings
 
 **Settings**, in the quick settings, the start panel and the Dock, takes the place of those of Windows. It holds the style
@@ -63,6 +69,10 @@ The power menu can put the buttons of AzOS (minimize, maximize, close) over thos
 own title bar included. It is off until you ask for it. AzOS enters no app and changes nothing in them: it asks each
 window where its buttons are, as Windows does under the pointer, and keeps a small window of its own over them. Without
 AzOS, the buttons of the app are there again.
+
+Where Windows draws the title bar, they can also go **on the left, with the title centered**, from the same menu. AzOS
+then draws the whole bar, and hands the presses on it to the window: it moves, snaps and maximizes as before. A browser
+or another app with its own bar keeps the buttons on its right, where nothing else is.
 
 Some apps do not say where their buttons are: these keep them, like the apps that run as administrator and the old ones
 that Windows enlarges. Resting on Maximize does not open the layouts of Windows; Win+Z does. `azos-probe buttons` tells

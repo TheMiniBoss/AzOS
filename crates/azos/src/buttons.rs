@@ -34,8 +34,9 @@ pub fn declare(app: App, desktop: &Shared<Desktop>) -> App {
         app.window_group(name, window, move || {
             let opened = desktop.clone();
             view(desktop.clone(), slot).on_appear(move || {
-                if opened.with(|d| d.covers) {
-                    system::cover_buttons(&names());
+                let (covers, left) = opened.with(|d| (d.covers, d.left));
+                if covers {
+                    system::cover_buttons(&names(), left);
                 }
             })
         })
@@ -43,8 +44,10 @@ pub fn declare(app: App, desktop: &Shared<Desktop>) -> App {
 }
 
 const BUTTONS: &str = "window_buttons";
+const LEFT: &str = "window_buttons_left";
 
 pub fn start(desktop: &Shared<Desktop>) {
+    desktop.update(|d| d.left = UserDefaults::standard().get(LEFT).unwrap_or(false));
     if UserDefaults::standard().get(BUTTONS).unwrap_or(false) {
         cover(desktop, true);
     }
@@ -54,6 +57,14 @@ pub fn start(desktop: &Shared<Desktop>) {
 pub fn ask(desktop: &Shared<Desktop>, on: bool) {
     UserDefaults::standard().set(BUTTONS, &on);
     cover(desktop, on);
+}
+
+/// Changes their side.
+pub fn ask_left(desktop: &Shared<Desktop>, left: bool) {
+    UserDefaults::standard().set(LEFT, &left);
+    system::uncover_buttons();
+    desktop.update(|d| d.left = left);
+    system::cover_buttons(&names(), left);
 }
 
 fn cover(desktop: &Shared<Desktop>, on: bool) {
@@ -78,6 +89,9 @@ fn view(desktop: Shared<Desktop>, slot: usize) -> Element {
                 Flex::new().max(f32::INFINITY),
             )
         });
+        if let Some(title) = &buttons.title {
+            return bar(&buttons, title, parts.collect());
+        }
         let corner = if buttons.maximized {
             0.0
         } else {
@@ -87,17 +101,49 @@ fn view(desktop: Shared<Desktop>, slot: usize) -> Element {
             top_right: corner,
             ..CornerRadii::all(0.0)
         });
-        let [r, g, b] = buttons.color.map(u32::from);
-        let drawn = stack(Axis::Horizontal, 0.0, parts.collect())
-            .background_shape(Color::hex(r << 16 | g << 8 | b), shape);
-        let width: f32 = buttons.parts.iter().map(|p| p.1).sum();
-        views::cornered(drawn, Flex::new().min(width).max(width), buttons.height).theme(theme::theme())
+        let drawn = stack(Axis::Horizontal, 0.0, parts.collect()).background_shape(color(&buttons), shape);
+        let width = Flex::new().min(buttons.width).max(buttons.width);
+        views::cornered(drawn, width, buttons.height).theme(theme::theme())
     })
 }
 
+fn color(buttons: &Buttons) -> Color {
+    let [r, g, b] = buttons.color.map(u32::from);
+    Color::hex(r << 16 | g << 8 | b)
+}
+
+fn ink(buttons: &Buttons) -> Color {
+    Color::hex(if buttons.is_dark() { 0xFFFFFF } else { 0x000000 })
+}
+
+/// A whole title bar: what is not a button moves the window.
+fn bar(buttons: &Buttons, title: &str, parts: Vec<Element>) -> Element {
+    let window = buttons.window;
+    let taken: f32 = buttons.parts.iter().map(|p| p.1).sum();
+    let ink = ink(buttons).opacity(if buttons.active { 0.85 } else { 0.45 });
+    let name = Text(title)
+        .font(Font::Footnote)
+        .font_weight(Weight::SemiBold)
+        .foreground(ink)
+        .line_limit(1)
+        // As much on the right as the buttons take: in the middle of the window.
+        .padding_hv(taken + 8.0, 0.0)
+        .frame_flex(Flex::new().max(f32::INFINITY), Flex::new().max(f32::INFINITY))
+        .background_shape(color(buttons), Shape::Rectangle)
+        .content_shape(Shape::Rectangle)
+        .gesture(DragGesture::new().minimum_distance(0.0).on_changed(move |drag| {
+            if (drag.translation.x, drag.translation.y) == (0.0, 0.0) {
+                system::grab(window);
+            }
+        }))
+        .on_right_click(move |_| system::menu(window));
+    let drawn = name.overlay(HStack![spacing: 0.0; stack(Axis::Horizontal, 0.0, parts), Spacer()]);
+    let width = Flex::new().min(buttons.width).max(buttons.width);
+    views::cornered(drawn, width, buttons.height).theme(theme::theme())
+}
+
 fn button(window: WindowId, kind: Kind, buttons: &Buttons) -> Element {
-    let white = buttons.is_dark();
-    let ink = Color::hex(if white { 0xFFFFFF } else { 0x000000 });
+    let (white, ink) = (buttons.is_dark(), ink(buttons));
     let (maximized, active, above) = (buttons.maximized, buttons.active, buttons.above);
     component(move || {
         let over = State::new(false);

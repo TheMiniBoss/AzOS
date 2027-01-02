@@ -12,7 +12,7 @@ use azos_core::windows::WindowList;
 use veka::prelude::*;
 use veka::ui::run_on_main_thread;
 
-use crate::{buttons, files, place, preview, settings, system, theme};
+use crate::{buttons, files, overview, place, preview, settings, system, theme};
 
 #[derive(Default)]
 pub struct Desktop {
@@ -32,6 +32,8 @@ pub struct Desktop {
     pub win_key: bool,
     /// Whether AzOS covers the buttons of the other apps with its own, and what each of them shows.
     pub covers: bool,
+    /// Whether they go on the left, with the title in the middle.
+    pub left: bool,
     pub buttons: [Option<Buttons>; buttons::MOST],
     /// What is behind the bar and the Dock, by the identity of the screen.
     pub wallpapers: HashMap<String, Behind>,
@@ -59,6 +61,8 @@ pub enum Under {
 pub enum Panel {
     Start,
     Quick,
+    /// All the open windows.
+    Overview,
 }
 
 impl Panel {
@@ -66,6 +70,7 @@ impl Panel {
         match self {
             Panel::Start => "start",
             Panel::Quick => "quick",
+            Panel::Overview => overview::WINDOW,
         }
     }
 }
@@ -189,8 +194,14 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
     }
     if let Some((before, _)) = before {
         hide_window(before.window());
+        system::keep_live(&[]);
     }
-    let screen = panel.and_then(|(_, rank)| system::behind_panel(rank));
+    let screen = panel.and_then(|(panel, rank)| match (panel, desktop.with(|d| d.under(rank))) {
+        (Panel::Overview, Under::Picture(wallpaper)) => wallpaper,
+        // Blurred: it shows the windows that are laid over it.
+        (Panel::Overview, Under::Live) => system::blurred(rank),
+        _ => system::behind_panel(rank),
+    });
     desktop.update(|d| {
         d.open = panel;
         if panel.is_some() {
@@ -201,6 +212,7 @@ pub fn show(desktop: &Shared<Desktop>, panel: Option<(Panel, usize)>) {
         if let Some(place) = place::of(rank) {
             let frame = match panel {
                 Panel::Start => theme::start_frame(place.free),
+                Panel::Overview => place.free,
                 Panel::Quick => theme::quick_frame(place.free, desktop.with(|d| d.update)),
             };
             set_window_frame_on(panel.window(), &place.screen, frame);

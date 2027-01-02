@@ -17,6 +17,8 @@ pub struct Found {
     pub area: Area,
     /// Each button, from the left, with its width.
     pub parts: Vec<(Kind, i32)>,
+    /// How high the title bar is, when Windows draws it: nothing of the app is there.
+    pub bar: Option<i32>,
 }
 
 /// What a window of AzOS draws over the buttons of another one.
@@ -25,11 +27,15 @@ pub struct Buttons {
     pub window: WindowId,
     /// From the left, with their widths in points.
     pub parts: Vec<(Kind, f32)>,
+    /// Of what is drawn.
+    pub width: f32,
     pub height: f32,
     /// What is above them in their window, in points.
     pub above: f32,
     pub maximized: bool,
     pub active: bool,
+    /// The name in the middle, when AzOS draws the whole title bar: its buttons are then on the left.
+    pub title: Option<String>,
     /// What they lie on.
     pub color: [u8; 3],
 }
@@ -119,10 +125,21 @@ pub fn find(window: Area, scale: f32, mut hit: impl FnMut(i32, i32) -> Option<Ki
             bottom: bottom - window.top,
         },
         parts,
+        bar: None,
     })
 }
 
+/// What the buttons take on the left of a title bar, in points.
+pub const SIDE: f32 = 34.0;
+
 impl Found {
+    /// The same ones for the left, the cross first.
+    pub fn on_left(&self) -> Vec<(Kind, f32)> {
+        let has = |kind: &Kind| self.parts.iter().any(|p| p.0 == *kind);
+        let kinds = [Kind::Close, Kind::Minimize, Kind::Zoom];
+        kinds.into_iter().filter(has).map(|kind| (kind, SIDE)).collect()
+    }
+
     /// The same buttons where Windows draws them, in pixels from the same corner. In its own title bars, it answers
     /// with the sizes of older versions. `None` when it does not draw as many.
     pub fn drawn_at(mut self, area: Area) -> Option<Found> {
@@ -134,7 +151,8 @@ impl Found {
         for (i, part) in (0..).zip(&mut self.parts) {
             part.1 = side(i + 1) - side(i);
         }
-        Some(Found { area, ..self })
+        let bar = Some(area.bottom);
+        Some(Found { area, bar, ..self })
     }
 
     /// Up to the corner of the screen, for a maximized window: a pointer thrown there closes it.
@@ -241,7 +259,12 @@ mod tests {
         };
         let found = found.drawn_at(drawn).expect("three buttons");
         assert_eq!(found.parts.iter().map(|p| p.1).sum::<i32>(), 146);
-        assert_eq!(found.area, drawn);
+        assert_eq!((found.area, found.bar), (drawn, Some(31)));
+        let left = found.on_left();
+        assert_eq!(
+            left.iter().map(|p| p.0).collect::<Vec<_>>(),
+            [Kind::Close, Kind::Minimize, Kind::Zoom]
+        );
     }
 
     #[test]
